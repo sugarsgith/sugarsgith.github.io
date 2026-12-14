@@ -20,9 +20,9 @@ h1{font-size:1.35rem;margin:0}h2{font-size:1rem;margin:0 0 8px}
 button{font:inherit}
 .calh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 .calh button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;width:40px;height:36px}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
 .cal i{font-style:normal;color:var(--muted);font-size:.8rem}
-.cal button{aspect-ratio:1;border:1px solid transparent;background:transparent;color:var(--ink);border-radius:8px;font-size:.9rem;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.cal button{width:100%;min-width:0;aspect-ratio:1;border:1px solid transparent;background:transparent;color:var(--ink);border-radius:8px;font-size:.9rem;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .cal button.td{border-color:var(--accent)}.cal button.sel{background:var(--accent);color:var(--on)}.cal button:disabled{opacity:.3}
 .cal em{display:flex;gap:2px;height:6px}
 .cal u{width:5px;height:5px;border-radius:50%;display:block}
@@ -69,6 +69,17 @@ details summary{color:var(--accent);padding:6px 0}details p{margin:4px 0;font-si
 #copyExport:disabled{opacity:.55}
 #s5 .done-dates{display:flex;flex-wrap:wrap;gap:2px 10px;margin:4px 0 8px}
 #s5 .done-dates span{white-space:nowrap;color:var(--accent);font-weight:600}
+#life input,input[type=file]{max-width:100%;font:inherit;font-size:16px}
+#life .add,#minutes{margin:8px 0}
+#life .chip,#custom .chip{padding:7px 10px}
+#custom .tg,#custom button{max-width:100%;min-width:0;overflow-wrap:anywhere}
+#dayMsg,#seMsg,#iomsg{overflow-wrap:anywhere}
+#saveDay,#saveJson,#reviewOld{width:100%;margin:6px 0}
+#measures table{width:100%;font-size:.9rem;border-collapse:collapse}
+#measures th,#measures td{text-align:left;padding:5px 2px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#measures td[colspan]{color:var(--muted);font-size:.82rem}
+.cal u.lifeDot{background:var(--ink)}
+a{color:var(--accent)}
 </style>
 <!-- PWA:START -->
 <link rel="manifest" href="/taicho/manifest.webmanifest">
@@ -84,15 +95,16 @@ details summary{color:var(--accent);padding:6px 0}details p{margin:4px 0;font-si
 <!-- PWA:END -->
 </head>
 <body>
-<main>
+<main inert>
 <h1>体調ログ</h1>
-<p class="sub">テスト版 v3</p>
+<p class="sub">保存形式 v3 ・ <span id="area"></span> ・ <a href="/taicho/recovery.html" target="_blank" rel="noopener">原文の救出</a></p>
 <div class="tabs" id="vt"><button type="button" data-view="rec" class="on">記録</button><button type="button" data-view="sum">まとめ</button></div>
 <p id="storageMsg" role="alert"></p>
 
+<button class="btn o" id="reviewOld" hidden>旧記録の確認</button>
 <div id="recv">
 <section class="panel"><div id="cal"></div>
-<div class="legend" style="margin-top:8px"><span><i class="dot" style="background:var(--energy)"></i>朝</span><span><i class="dot" style="background:var(--accent)"></i>夜</span><span><i class="dot" style="background:var(--muted)"></i>気づいた時</span></div></section>
+<div class="legend" style="margin-top:8px"><span><i class="dot" style="background:var(--energy)"></i>朝</span><span><i class="dot" style="background:var(--accent)"></i>夜</span><span><i class="dot" style="background:var(--muted)"></i>気づいた時</span><span><i class="dot" style="background:var(--ink)"></i>生活</span></div></section>
 
 <section class="panel">
 <h2 id="dlabel"></h2>
@@ -104,10 +116,12 @@ details summary{color:var(--accent);padding:6px 0}details p{margin:4px 0;font-si
 <div class="times"><div><label for="bed">寝た時刻</label><input type="time" id="bed"></div><div><label for="wake">最後に目が覚めた時刻</label><input type="time" id="wake"></div></div>
 <div style="margin-top:12px"><label for="awake">途中で起きていた時間（合計・分）</label><input type="number" id="awake" min="0" max="1440" step="1" inputmode="numeric" placeholder="未入力" aria-describedby="awakehelp"><p class="note" id="awakehelp">だいたいの合計で構いません。起きていなければ0分、分からなければ空欄にしてください。目が覚めてそのまま起きた場合は、その時刻を終了にし、その後の時間はここに含めません。</p><p class="note" id="sleepcalc" role="status"></p></div>
 <div class="chips" style="margin-top:8px"><button type="button" class="chip" id="lowneed">あまり眠らなくても元気だった</button></div><label style="margin-top:8px">中途覚醒</label><div class="chips" id="wk"></div></div>
-<div class="row"><h2>できたこと</h2><div class="chips" id="done"></div></div>
+<p class="note" id="done"></p>
 <div class="row"><h2>最近飲んだ薬</h2><p class="note" style="margin:0 0 6px">タップで入力。×は候補から消すだけで、過去の記録は残ります。</p><div class="chips" id="meds"></div>
 <div class="add"><input type="text" id="newmed" placeholder="薬の名前を追加" aria-label="薬の名前"><button type="button" class="btn o" id="addmed">追加</button></div></div>
-<div class="row"><h2>感じた不調や副作用</h2><div class="chips" id="se"></div></div>
+<div class="row"><h2>感じた不調や副作用</h2><div class="chips" id="se"></div>
+<details id="seDetails"><summary>追加の候補</summary><div class="chips" id="custom"></div>
+<div class="add"><input type="text" id="newSe" placeholder="候補名" aria-label="不調の候補名"><button class="btn o" id="addSe">追加</button></div><p class="note" id="seMsg" role="status"></p></details></div>
 <div class="row"><h2>ひとこと</h2><textarea id="note" rows="2" placeholder="眠気、ふらつき、気になったことなど"></textarea></div>
 <button class="btn" id="save" type="button">保存する</button>
 <p id="msg" role="status"></p>
@@ -115,6 +129,21 @@ details summary{color:var(--accent);padding:6px 0}details p{margin:4px 0;font-si
 <ul class="hist" id="hist"></ul>
 </section>
 
+<section class="panel" id="life">
+<h2 id="lifeDate">この日の生活</h2>
+<p class="note">朝・夜の記録とは別に保存できます。未記録のままでも構いません。</p>
+<div class="row"><label for="weight">体重（kg）</label>
+<div class="add"><input type="text" inputmode="decimal" id="weight" placeholder="未測定"><button class="chip" id="noWeight">クリア</button></div>
+<p class="note" id="previous"></p></div>
+<div class="row"><h2>食事</h2><div class="chips" id="meals"></div><p id="foodNote" class="note"></p></div>
+<div class="row"><label for="outside">外出の合計（分）</label>
+<div class="add"><input type="text" id="outside" inputmode="numeric" placeholder="未記録"><button class="chip" id="noOutside">クリア</button></div>
+<div class="chips" id="minutes"></div></div>
+<div class="row"><button class="chip" id="bath"></button></div>
+<p class="note" id="oldDone"></p>
+<button class="btn" id="saveDay">この日の生活を保存</button>
+<p id="dayMsg" role="status"></p>
+</section>
 <section class="panel"><h2>薬の変更を記録</h2>
 <div class="times"><div><label for="cdate">日付</label><input type="date" id="cdate"></div><div><label for="ckind">内容</label><select id="ckind"><option>開始</option><option>増量</option><option>減量</option><option>中止</option></select></div></div>
 <div class="add"><input type="text" id="cmed" list="medl" placeholder="薬の名前" aria-label="変更した薬の名前"><datalist id="medl"></datalist></div>
@@ -126,10 +155,13 @@ details summary{color:var(--accent);padding:6px 0}details p{margin:4px 0;font-si
 <button class="btn o" id="copy" type="button">直近30日をコピー</button>
 <p class="note" id="copymsg" style="white-space:pre-wrap"></p>
 <h2 style="margin-top:16px">データの書き出し・取り込み</h2>
-<p class="note">バージョンや端末が変わっても、書き出した文字列を取り込めば同じ記録は重複せずにまとまります。</p>
+<p class="note">バージョンや端末が変わっても、書き出した文字列を取り込めば同じ記録は重複せずにまとまります。保存済みの内容だけを書き出します。</p>
 <div class="add" style="margin:0 0 8px"><button class="btn o" id="exp" type="button">書き出す</button><button class="btn o" id="imp" type="button">取り込む</button></div>
 <textarea id="io" rows="4" placeholder="ここに書き出し／貼り付け" aria-label="データ"></textarea>
 <button class="btn o" id="copyExport" type="button" disabled>書き出した文字列をコピー</button>
+<button class="btn o" id="saveJson">JSONファイルに保存</button>
+<label>JSONファイルから取り込む<input type="file" id="fileIn" accept="application/json,.json"></label>
+<p class="note">同じ環境の控えだけを選んでください。出所が分からない旧データは使わないでください。</p>
 <p class="note" id="iomsg" role="status"></p></section>
 
 </div>
@@ -138,6 +170,7 @@ details summary{color:var(--accent);padding:6px 0}details p{margin:4px 0;font-si
 <section class="panel"><h2>気分の波</h2><div class="tabs" id="ov"><button type="button" data-o="sep">分けて表示</button><button type="button" data-o="mix">重ねて表示</button></div><div id="ovmsg" role="status"></div><div id="s1"></div></section>
 <section class="panel"><h2>睡眠</h2><div id="s2"></div></section>
 <section class="panel"><h2>できたこと</h2><div id="s5"></div></section>
+<section class="panel"><h2>体重と生活</h2><div id="measures"></div></section>
 <section class="panel"><h2>飲んだ薬</h2><div id="s6"></div></section>
 <section class="panel"><h2>薬の変更後</h2><div id="s3"></div></section>
 <section class="panel"><h2>感じた不調や副作用</h2><div id="s4"></div></section>
@@ -145,53 +178,13 @@ details summary{color:var(--accent);padding:6px 0}details p{margin:4px 0;font-si
 <p class="note">診断や判定はしません。記録は医師に相談する時の材料です。データはこの端末のブラウザ内に保存されます。</p>
 </main>
 <script>
+// TEST:MODEL-BEGIN
 const K2='taicho-log-v2',K1='taicho-log-v1',MN={am:'朝',pm:'夜',any:'気づいた時'},DONE=['入浴','食事','外出'],V=[-3,-2,-1,0,1,2,3],RK={am:0,pm:1,any:2},SE=["眠気","ふらつき","吐き気","食欲の変化","口の渇き","手の震え","その他"];
-let S={v:2,meds:[],items:[]},mode,sel,vy,vm,mood=null,energy=null,lowneed=false,done=new Set(),taken=new Set(),wn=null,se=new Set(),per=30;
+let S,mode,sel,vy,vm,mood=null,energy=null,lowneed=false,done=new Set(),taken=new Set(),wn=null,se=new Set(),per=30;
 const $=s=>document.querySelector(s),sg=v=>v>0?'+'+v:''+v,p2=n=>String(n).padStart(2,'0');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dk=d=>{d=new Date(d);return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())},hm=t=>{const d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())};
 const today=dk(new Date()),avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
-let loadBlocked=false,rawRecovery=null,loadedV2=null,loadedV1=null,exported=null;
-const storageError='保存できませんでした。入力を残しています。書き出しには未保存の入力は含まれません。';
-const protectMessage='保存データが変わりました。保存と取り込みを止めました。入力を控え、「書き出す」で変更後のデータを救出してから再読み込みしてください。';
-const unavailableMessage='保存データを取得できないため保存と取り込みを止めました。入力を控えてから再読み込みしてください。書き出せるのはこの画面で最後に確認したデータのみです。';
-const noRawMessage='保存データを取得できないため保存と取り込みを止めました。元の文字列を書き出せません。入力を控え、ブラウザのデータを消さずに再読み込みしてください。';
-function blockWrites(message){
-  loadBlocked=true;
-  $('#storageMsg').textContent=message;
-  $('#copyExport').disabled=true;
-  exported=null;
-  // 編集中の文字列はそのまま選択、コピーできるようにする。
-  document.querySelectorAll('button').forEach(b=>{if(b.id!=='exp')b.disabled=true});
-}
-function persist(next){
-  if(loadBlocked)return false;
-  $('#msg').textContent='';
-  let raw;
-  try{validate(next);raw=JSON.stringify(next)}
-  catch(e){$('#storageMsg').textContent='記録の形式を確認できないため保存しませんでした。入力を残しています。';return false}
-  // 空の初回起動や v1 移行中も、別画面が先に書いたデータを上書きしない。
-  // localStorage の比較と書き込みは不可分ではない。
-  try{
-    const current=localStorage.getItem(K2);
-    if(current!==loadedV2){
-      if(current!==null)rawRecovery=current;
-      blockWrites(current===null?unavailableMessage:protectMessage);return false;
-    }
-    if(current===null){
-      const legacy=localStorage.getItem(K1);
-      if(legacy!==loadedV1){
-        if(legacy!==null)rawRecovery=legacy;
-        blockWrites(legacy===null?unavailableMessage:protectMessage);return false;
-      }
-    }
-  }catch(e){blockWrites(rawRecovery===null?noRawMessage:unavailableMessage);return false}
-  try{localStorage.setItem(K2,raw)}
-  catch(e){$('#storageMsg').textContent=storageError;return false}
-  loadedV2=raw;rawRecovery=raw;S=next;
-  $('#storageMsg').textContent='';
-  return true;
-}
 function validate(o){
   const obj=x=>x&&typeof x==='object'&&!Array.isArray(x),str=x=>typeof x==='string',arr=x=>Array.isArray(x)&&x.every(str);
   if(!obj(o)||o.v!==2||!arr(o.meds)||!Array.isArray(o.items)||(o.changes!==undefined&&!Array.isArray(o.changes)))throw Error('記録データの形式が正しくありません。');
@@ -222,99 +215,467 @@ function combineExtra(a,b,known){
   }
   return {...left,...right};
 }
-function migrate(o){
-  if(!o||(o.v!==undefined&&o.v!==1)||!Array.isArray(o.entries)||o.items!==undefined)
-    throw Error('旧形式の記録を確認できません。');
-  const m=new Map();
-  for(const e of o.entries){
-    const date=dk(e.t),slot=e.mode==='wake'?'am':e.mode==='bath'?'pm':'any',id=slot==='any'?'m-'+e.t:date+'-'+slot;
-    const it={...extraFields(e,['t','mode']),id,date,slot,mood:e.mood,energy:e.energy,sleep:e.sleep||null,
-      lowneed:!!e.lowneed,done:e.done||[],meds:e.meds||[],note:e.note||'',savedAt:e.t,updatedAt:e.t};
-    const old=m.get(id);
-    m.set(id,old?{...combineExtra(old,it,itemFields),...(Date.parse(old.updatedAt)<Date.parse(it.updatedAt)?it:old)}:it);
-  }
-  return {...extraFields(o,['entries']),v:2,meds:o.meds||[],items:[...m.values()]};
+function sleepMinutes(b,w){if(!/^\d{2}:\d{2}$/.test(b)||!/^\d{2}:\d{2}$/.test(w))return null;const [bh,bm]=b.split(':').map(Number),[wh,wm]=w.split(':').map(Number);if(bh>23||wh>23||bm>59||wm>59)return null;let m=wh*60+wm-bh*60-bm;if(m<=0)m+=1440;return m}
+function hours(b,w){const m=sleepMinutes(b,w);return m===null?null:Math.round(m/6)/10}
+function sleepInput(b,w,text){const span=sleepMinutes(b,w),raw=String(text).trim(),awake=raw===''?null:Number(raw);if(awake!==null&&(!/^\d+$/.test(raw)||!Number.isInteger(awake)||awake<0||awake>1440))throw Error('途中で起きていた時間は0〜1440の整数（分）で入力してください。');if(awake!==null&&span===null)throw Error('寝た時刻と最後に目が覚めた時刻を入力してください。');if(awake!==null&&awake>span)throw Error('起きていた時間が、寝た時刻から最後に目が覚めた時刻までを超えています。');return{awake,minutes:span===null?null:span-(awake||0)}}
+// バックアップと端末内の原文は別。復元で他端末の旧版照合情報を持ち込まない。
+const K3='taicho-log-v3', keyList=[K3,K2,K1];
+const production=location.origin==='https://sugarsgith.github.io';
+const previewBuild=false;
+const environment=production?'production':'test';
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const object=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
+const copy=o=>JSON.parse(JSON.stringify(o));
+const ensure=(ok,message='データの形式を確認できません。')=>{if(!ok)throw Error(message)};
+const dayOK=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&
+  Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+const norm=s=>s.trim().normalize('NFC');
+const categories=['items','changes','meds'];
+const byId=(s,k)=>new Map(s[k].map(r=>[k==='meds'?r:r.id,r]));
+const historyKey=id=>'#'+id;
+const fields=['weight10','bath','outMinutes'], meals=['breakfast','lunch','dinner'];
+const validName=s=>typeof s==='string'&&!!s&&s===norm(s)&&!SE.includes(s)&&!(/[\u0000-\u001f]/.test(s));
+const baseNames=['v','meds','items','changes'];
+const dataNames=[...baseNames,'environment','daily','customSe','history'];
+const envNames=['format','formatVersion','environment','data'];
+const stampNames=['clock','updatedAt','state'];
+const namesFor=k=>k==='items'?itemFields:['id','date','med','kind','memo'];
+const envError='保存環境または版が違います。テストと本番の間では取り込めません。';
+function empty(){
+  return {v:3,environment,items:[],changes:[],meds:[],daily:{},customSe:[],history:{items:{},changes:{},meds:{}}};
 }
-function merge(o){
-  if(loadBlocked)throw Error('元のデータを保護するため取り込みを停止しています。');
-  if(o&&o.v!==2&&Array.isArray(o.entries))o=migrate(o);
-  validate(o);
-  const next={...S,...combineExtra(S,o,['v','items','meds','changes']),
-    meds:[...S.meds],items:[...S.items],changes:[...S.changes]};
-  let a=0,u=0;
-  o.meds.forEach(x=>{if(!next.meds.includes(x))next.meds.push(x)});
-  for(const c of o.changes||[]){
-    const i=next.changes.findIndex(y=>y.id===c.id);
-    if(i<0){next.changes.push(c);a++}
-    else next.changes[i]={...combineExtra(next.changes[i],c,['id','date','med','kind','memo']),...next.changes[i]};
-  }
-  for(const it of o.items){
-    const i=next.items.findIndex(x=>x.id===it.id);
-    if(i<0){next.items.push(it);a++;continue}
-    const old=next.items[i];
-    const newer=it.slot!=='any'&&Date.parse(it.updatedAt)>Date.parse(old.updatedAt);
-    next.items[i]={...combineExtra(old,it,itemFields),...(newer?it:old)};
-    if(newer)u++;
-  }
-  if(!persist(next))throw Error($('#storageMsg').textContent);
-  return[a,u];
+// JSON.parseの重複キー上書き、数値の無言の丸めを拒む。
+function decimal(t){
+  const [m,e='0']=t.toLowerCase().split('e'),a=m.replace('.','').replace(/^(-?)0+/,'$1');
+  if(!a||a==='-')return '0';
+  const b=a.replace(/0+$/,'');
+  return b+'e'+(Number(e)-(m.split('.')[1]||'').length+a.length-b.length);
 }
-try{
-  loadedV2=localStorage.getItem(K2);
-  if(loadedV2!==null){
-    rawRecovery=loadedV2;
-    S=validate(JSON.parse(loadedV2));
-  }else{
-    loadedV1=localStorage.getItem(K1);
-    if(loadedV1!==null){
-      rawRecovery=loadedV1;
-      const next=validate(migrate(JSON.parse(loadedV1)));
-      if(!persist(next)&&!loadBlocked)blockWrites('旧形式の保存に失敗しました。元の記録を「書き出す」で救出してから再読み込みしてください。');
+function parseRaw(raw){
+  ensure(typeof raw==='string');
+  let o;
+  try{o=JSON.parse(raw)}catch{throw Error('JSONを読み取れません。')}
+  const stack=[];
+  for(const m of raw.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]|\-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g)){
+    const t=m[0];
+    if(t==='{')stack.push(new Set());
+    else if(t==='}')stack.pop();
+    else if(t.endsWith(':')){
+      const k=JSON.parse(t.slice(0,-1)),keys=stack[stack.length-1];
+      ensure(!keys.has(k),'JSONのキーが重複しています。');keys.add(k);
+    }else if(t[0]!=='"'){
+      const n=Number(t);
+      ensure(Number.isFinite(n)&&(!Number.isInteger(n)||Number.isSafeInteger(n))&&
+        decimal(t)===decimal(String(n)),'数値の精度を保てません。');
     }
   }
-}catch(e){
-  blockWrites(rawRecovery===null?noRawMessage:'保存データを読み込めません。保存・取り込みを停止しました。「書き出す」で元の文字列を救出できます。');
+  return o;
 }
-S.changes=S.changes||[];const rec=(d,s)=>S.items.find(x=>x.id===d+'-'+s);
+function validateBase(s){
+  validate({...s,v:2});
+  ensure(new Set(s.meds).size===s.meds.length&&s.meds.every(m=>m.trim()));
+  for(const i of s.items){
+    ensure(dayOK(i.date)&&(i.slot==='any'?!/^\d{4}-\d\d-\d\d-(am|pm)$/.test(i.id):i.id===i.date+'-'+i.slot));
+    ensure(i.sleep==null||Number.isFinite(i.sleep));
+    ensure(i.sleepAwakeMinutes===undefined||Number.isInteger(i.sleepAwakeMinutes));
+  }
+  for(const c of s.changes||[])ensure(dayOK(c.date));
+}
+function legacy(o,version){
+  ensure(object(o)&&!['environment','format','formatVersion','data','daily','customSe','history','device'].some(k=>own(o,k)),envError);
+  if(o.v===2){
+    ensure(version!==1&&!own(o,'entries'));
+    validateBase(o);return {...o,changes:o.changes||[]};
+  }
+  ensure(version!==2&&(!own(o,'v')||o.v===1)&&Array.isArray(o.entries)&&!own(o,'items'));
+  const items=o.entries.map(e=>{
+    ensure(object(e)&&typeof e.t==='string'&&Number.isFinite(Date.parse(e.t)));
+    const date=dk(e.t),slot=e.mode==='wake'?'am':e.mode==='bath'?'pm':'any';
+    const id=slot==='any'?'m-'+e.t:date+'-'+slot;
+    const converted={id,date,slot,savedAt:e.t,updatedAt:e.t};
+    for(const k of Object.keys(converted))ensure(!own(e,k)||e[k]===converted[k],'旧形式の項目が競合しています。');
+    return {done:[],meds:[],note:'',sleep:null,lowneed:false,...extraFields(e,['t','mode']),...converted};
+  });
+  ensure(new Set(items.map(x=>x.id)).size===items.length,'旧形式に重なる枠があります。元の控えを保管してください。');
+  const s={meds:[],changes:[],...extraFields(o,['entries']),v:2,items};
+  validateBase(s);return s;
+}
+function checkStamp(x){
+  ensure(object(x)&&object(x.clock)&&Object.keys(x.clock).length>0&&
+    Object.entries(x.clock).every(([k,v])=>/^[a-f0-9]{32}$/.test(k)&&Number.isSafeInteger(v)&&v>0));
+  ensure(typeof x.updatedAt==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(x.updatedAt)&&
+    dayOK(x.updatedAt.slice(0,10))&&Number.isFinite(Date.parse(x.updatedAt)));
+}
+function checkCell(k,x){
+  checkStamp(x);
+  if(x.state==='clear'){ensure(!own(x,'value'));return}
+  const v=x.value;
+  ensure(x.state==='set'&&(k==='weight10'?Number.isSafeInteger(v)&&v>0:
+    k==='outMinutes'?Number.isInteger(v)&&v>=0&&v<=1440:k==='bath'?v===true:['eaten','skipped'].includes(v)));
+}
+const digestOK=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+function checkData(s){
+  ensure(object(s)&&s.v===3&&s.environment===environment&&!own(s,'entries'),envError);
+  validateBase(s);
+  ensure(object(s.daily)&&object(s.history)&&Array.isArray(s.customSe)&&Array.isArray(s.changes));
+  for(const [d,r] of Object.entries(s.daily)){
+    ensure(dayOK(d)&&object(r));
+    for(const k of fields)if(own(r,k))checkCell(k,r[k]);
+    if(own(r,'meals')){
+      ensure(object(r.meals));
+      for(const k of meals)if(own(r.meals,k))checkCell(k,r.meals[k]);
+    }
+  }
+  const unique=new Set();
+  for(const x of s.customSe){
+    checkStamp(x);
+    ensure(validName(x.name)&&!unique.has(x.name)&&['active','removed'].includes(x.state)&&Number.isSafeInteger(x.order)&&x.order>0);
+    unique.add(x.name);
+  }
+  for(const k of categories){
+    const map=byId(s,k),h=s.history[k];
+    ensure(object(h));
+    for(const id of map.keys())ensure(own(h,historyKey(id)));
+    for(const [key,t] of Object.entries(h)){
+      checkStamp(t);
+      ensure(key.startsWith('#')&&key.length>1&&t.state===(map.has(key.slice(1))?'active':'removed'));
+      ensure(!own(t,'payload'),'履歴に予約済みの項目があります。');
+      ensure(Array.isArray(t.seen)&&t.seen.every(digestOK)&&(!own(t,'legacy')||typeof t.legacy==='boolean'));
+    }
+  }
+  return s;
+}
+function decode(raw){
+  const o=parseRaw(raw);
+  if(object(o)&&o.format==='taicho-backup'){
+    ensure(o.formatVersion===1&&o.environment===environment&&!['entries','items','device','v'].some(k=>own(o,k)),envError);
+    return {data:checkData(o.data),extras:extraFields(o,envNames)};
+  }
+  return {old:legacy(o)};
+}
+function envelope(s,extras){
+  return {...extras,format:'taicho-backup',formatVersion:1,environment,data:checkData(s)};
+}
+const nowISO=()=>new Date().toISOString();
+const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+let writer;
+function tick(old={}){
+  writer=writer||randomId();
+  return {updatedAt:nowISO(),clock:{...old,[writer]:(old[writer]||0)+1}};
+}
+function stamped(prev,state,value){
+  const r={...extraFields(prev||{},[...stampNames,'value']),...tick(prev?.clock),state};
+  if(state==='set')r.value=value;
+  return r;
+}
+// 更新元ごとの履歴。時刻が前後しても一度見た削除を古い控えで戻さない。
+function reconcile(a,b,keys,label,choose){
+  if(!a||!b)return a||b;
+  let left=false,right=false;
+  const clock={...a.clock};
+  for(const k of new Set([...Object.keys(a.clock),...Object.keys(b.clock)])){
+    const l=a.clock[k]||0,r=b.clock[k]||0;
+    left ||= l>r;right ||= r>l;clock[k]=Math.max(l,r);
+  }
+  const ext=combineExtra(a,b,[...stampNames,...keys]);
+  const equal=['state',...keys].every(k=>sameJson(a[k],b[k]));
+  if(!left&&!right)ensure(equal&&a.updatedAt===b.updatedAt,'同じ履歴に異なる内容があります。');
+  if(left&&right){
+    if(equal)return {...ext,...a,clock,updatedAt:a.updatedAt>b.updatedAt?a.updatedAt:b.updatedAt};
+    return {...ext,...(choose(label,a,b)?b:a),...tick(clock)};
+  }
+  return {...ext,...(right?b:a)};
+}
+function setDaily(s,date,patch){
+  ensure(dayOK(date));
+  const day={...s.daily[date]};
+  for(const [k,value] of Object.entries(patch)){
+    ensure(meals.includes(k)||fields.includes(k));
+    const group=meals.includes(k)?(day.meals={...day.meals}):day;
+    const old=group[k];
+    if(old&&(old.state==='clear'?null:old.value)===value)continue;
+    group[k]=stamped(old,value===null?'clear':'set',value);
+    checkCell(k,group[k]);
+  }
+  return {...s,daily:{...s.daily,[date]:day}};
+}
+function setCustom(s,input,remove=false){
+  const name=norm(input),old=s.customSe.find(x=>x.name===name);
+  ensure(validName(name)&&(remove?old?.state==='active':old?.state!=='active'),'空欄・重複・無効な候補は追加できません。');
+  const x={...old,name,order:old?.order||s.customSe.reduce((n,y)=>Math.max(n,y.order),0)+1,
+    state:remove?'removed':'active',...tick(old?.clock)};
+  return {...s,customSe:old?s.customSe.map(y=>y===old?x:y):[...s.customSe,x]};
+}
+// 既存の保存ボタンからの変更だけに履歴を付与。復元済みの履歴を再採番しない。
+function localEdit(base,next){
+  const history=copy(base.history);
+  for(const k of categories){
+    if(base[k]===next[k])continue;
+    const before=byId(base,k),after=byId(next,k);
+    for(const id of new Set([...before.keys(),...after.keys()])){
+      if(sameJson(before.get(id),after.get(id)))continue;
+      const key=historyKey(id),old=history[k][key];
+      history[k][key]={seen:[],...old,...tick(old?.clock),state:after.has(id)?'active':'removed',legacy:false};
+    }
+  }
+  return {...next,history};
+}
+function mergeV3(base,source,choose){
+  checkData(source);
+  const result={...base,...combineExtra(base,source,dataNames),daily:{...base.daily},
+    history:combineExtra(base.history,source.history,categories)};
+  for(const [date,b] of Object.entries(source.daily)){
+    const a=base.daily[date]||{},day=combineExtra(a,b,[...fields,'meals']);
+    for(const k of fields)if(a[k]||b[k])day[k]=reconcile(a[k],b[k],['value'],date+' '+dailyLabels[k],choose);
+    if(a.meals||b.meals){
+      const l=a.meals||{},r=b.meals||{};
+      day.meals=combineExtra(l,r,meals);
+      for(const k of meals)if(l[k]||r[k])day.meals[k]=reconcile(l[k],r[k],['value'],date+' '+dailyLabels[k],choose);
+    }
+    result.daily[date]=day;
+  }
+  const custom=new Map(base.customSe.map(x=>[x.name,x]));
+  for(const b of source.customSe){
+    const a=custom.get(b.name);
+    const order=Math.min(a?.order||b.order,b.order);
+    custom.set(b.name,reconcile(a&&{...a,order},{...b,order},['name','order'],'追加候補 '+b.name,choose));
+  }
+  result.customSe=[...custom.values()].sort((a,b)=>a.order-b.order||(a.name<b.name?-1:1));
+  for(const k of categories){
+    const rows=byId(base,k),incoming=byId(source,k);
+    const h=result.history[k]={...base.history[k]};
+    for(const [key,r] of Object.entries(source.history[k])){
+      const id=key.slice(1),l=h[key],a=rows.get(id),b=incoming.get(id);
+      let chosen=r;
+      if(l){
+        let extra={};
+        if(k!=='meds'&&a&&b){
+          if(k==='items')ensure(a.date===b.date&&a.slot===b.slot,'記録IDの枠が一致しません。');
+          extra=combineExtra(a,b,namesFor(k));
+        }
+        const wrap=(meta,row)=>({...meta,seen:undefined,payload:row&&k!=='meds'?{...extra,...row}:row});
+        chosen=reconcile(wrap(l,a),wrap(r,b),['payload','legacy'],k+' '+id,choose);
+        chosen.seen=[...new Set([...l.seen,...r.seen])].sort();
+        if(chosen.state==='active')rows.set(id,chosen.payload);
+        delete chosen.payload;
+      }else if(b)rows.set(id,b);
+      if(chosen.state==='removed')rows.delete(id);
+      h[key]=chosen;
+    }
+    result[k]=[...rows.values()];
+  }
+  return checkData(result);
+}
+const dailyLabels={weight10:'体重（0.1kg単位）',outMinutes:'外出（分）',bath:'入浴',breakfast:'朝食',lunch:'昼食',dinner:'夕食'};
+async function digest(raw){
+  if(raw===null)return null;
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
+  return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+}
+function canonical(v){
+  if(Array.isArray(v))return v.map(canonical);
+  if(!object(v))return v;
+  return Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]));
+}
+async function legacyRows(o){
+  const rows={};
+  for(const k of categories){
+    rows[k]=Object.fromEntries(await Promise.all([...byId(o,k)].map(async ([id,x])=>
+      [historyKey(id),await digest(JSON.stringify(canonical(x)))])));
+  }
+  return rows;
+}
+// 旧版の履歴なしの差分。曖昧な更新は自動採用しない。既読の旧行も控えに含める。
+async function mergeLegacy(base,o,choose,prev=null){
+  const next=copy(base),marks=await legacyRows(o);
+  const ext=combineExtra(base,o,dataNames);
+  for(const k of categories){
+    const rows=byId(base,k),history=next.history[k],prior=prev?.[k]||{};
+    for(const [id,b] of byId(o,k)){
+      const key=historyKey(id),a=rows.get(id),old=history[key],hash=marks[k][key];
+      if(prior[key]===hash||old?.seen.includes(hash))continue;
+      // 以前に取り込んだ行は上で除外済み。削除後の未知の旧編集は本人に確認する。
+      if(old?.state==='removed'&&!choose('削除した記録と旧側の別内容 '+id,old,b)){
+        old.seen.push(hash);old.seen.sort();continue;
+      }
+      let row=b,take=true;
+      if(a&&k!=='meds'){
+        if(k==='items')ensure(a.date===b.date&&a.slot===b.slot,'旧記録の枠が異なります。');
+        const extra=combineExtra(a,b,namesFor(k));
+        const diff=!sameJson({...extra,...a},{...extra,...b});
+        const ampm=k==='items'&&a.slot!=='any';
+        const delta=ampm?Date.parse(b.updatedAt)-Date.parse(a.updatedAt):0;
+        if(!diff)take=false;
+        else if(!prev&&old.legacy&&ampm&&delta!==0)take=delta>0;
+        else take=choose('旧記録 '+id,a,b);
+        row={...extra,...(take?b:a)};
+      }
+      rows.set(id,row);
+      const seen=[...(old?.seen||[]),hash].sort();
+      history[key]=sameJson(row,a)?{...old,seen}:
+        {...old,seen,state:'active',legacy:!!take,...tick(old?.clock)};
+    }
+    for(const key of Object.keys(prior)){
+      const id=key.slice(1);
+      if(own(marks[k],key)||!rows.has(id))continue;
+      if(choose('旧画面から消えた記録 '+id,rows.get(id),{state:'removed'})){
+        rows.delete(id);
+        history[key]={...history[key],state:'removed',legacy:false,...tick(history[key].clock)};
+      }
+    }
+    next[k]=[...rows.values()];
+  }
+  return {data:checkData({...next,...ext}),marks};
+}
+function snapshot(){
+  return keyList.map(k=>localStorage.getItem(k));
+}
+function readLocal(raw){
+  const o=parseRaw(raw);
+  ensure(object(o)&&o.v===3&&o.environment===environment&&object(o.device)&&object(o.backup),envError);
+  const d=o.device;
+  ensure([d.k1,d.k2].every(x=>x===null||digestOK(x))&&object(d.rows));
+  for(const k of categories)ensure(object(d.rows[k])&&Object.entries(d.rows[k]).every(([id,h])=>id.startsWith('#')&&digestOK(h)));
+  const parsed=decode(JSON.stringify(o.backup));
+  ensure(parsed.data);
+  return {...parsed,device:d,outer:extraFields(o,['v','environment','device','backup'])};
+}
+const blankDevice=()=>({k1:null,k2:null,rows:{items:{},changes:{},meds:{}}});
+const db={raw:null,device:blankDevice(),outer:{},extras:{},stage:'loading',busy:false};
+let loadBlocked=false,rawRecovery=null,exported=null;
+const storageError='保存できませんでした。入力を残しています。書き出しには未保存の入力は含まれません。';
+const reloadMessage='入力を控えてから再読み込みしてください。';
+function blockWrites(text){
+  loadBlocked=true;db.stage='blocked';
+  $('#storageMsg').textContent=text+' '+reloadMessage;
+  $('#imp').disabled=$('#fileIn').disabled=$('#reviewOld').disabled=$('#saveJson').disabled=true;
+  $('#copyExport').disabled=true;exported=null;
+}
+function guardError(){
+  blockWrites(rawRecovery===null?'元データを取得できず、原文を書き出せません。ブラウザのデータを消さないでください。':
+    '読み出せません。書き出せるのは最後に確認した原文だけです。');
+}
+function mismatch(raw){
+  if(raw?.[0]!==null&&raw?.[0]!==undefined)rawRecovery=raw[0];
+  else if(db.raw?.[0]===null&&raw)rawRecovery=raw[1]??raw[2]??rawRecovery;
+  blockWrites('保存データが変わりました。保存・取り込みを停止しました。救出画面で各原文を確認できます。');
+}
+function recheck(){
+  if(!db.raw||loadBlocked||db.busy)return;
+  try{const current=snapshot();if(!sameJson(current,db.raw))mismatch(current)}catch{guardError()}
+}
+async function boot(){
+  try{
+    db.raw=[];
+    for(const k of keyList){
+      const raw=localStorage.getItem(k);db.raw.push(raw);
+      if(rawRecovery===null)rawRecovery=raw;
+    }
+  }catch{guardError();return}
+  try{
+    const [current,v2,v1]=db.raw;
+    ensure(!production||!previewBuild,envError);
+    if(current!==null){
+      const info=readLocal(current);
+      S=info.data;db.extras=info.extras;db.device=info.device;db.outer=info.outer;
+    }
+    ensure(navigator.locks?.request&&globalThis.crypto?.subtle,'この環境では安全な排他保存ができません。原文を保管してください。');
+    const [k2,k1]=await Promise.all([digest(v2),digest(v1)]);
+    if(loadBlocked)return;
+    if(current!==null&&k2===db.device.k2&&k1===db.device.k1){db.stage='ready';return}
+    if(current===null&&v2===null&&v1===null){db.stage='empty';return}
+    ensure(v2!==null||v1!==null,'旧データの消失を検出しました。救出画面で控えを保管してください。');
+    ensure(db.device.k2===null||v2!==null,'旧v2が消失しました。v1へは戻りません。');
+    ensure(db.device.k1===null||v1!==null,'旧v1が消失しました。各原文を保全してください。');
+    db.old=legacy(parseRaw(v2??v1),v2!==null?2:1);
+    if(current!==null&&v2!==null&&k1!==db.device.k1&&v1!==null){
+      try{db.other=legacy(parseRaw(v1),1)}
+      catch(e){throw Error('旧v1の変更を検出しました。救出画面で旧v1の原文を保管してください。'+e.message)}
+    }
+    db.hashes={k1,k2};
+    db.stage=current===null?'migrate':'collect';
+    $('#reviewOld').hidden=false;
+    $('#reviewOld').textContent=current===null?'旧記録の移行を確認':'旧画面の変更を確認';
+    $('#storageMsg').textContent=current===null?'旧データを検出しました。以前移行した場合は再移行せず、新しい控えを確認してください。':
+      '旧画面に変更があります。各原文を保管して差分を確認してください。';
+  }catch(e){blockWrites('保存・取り込みを停止しました。原文は救出画面へ。 '+e.message)}
+}
+// すべての本体更新をここで直列化。旧画面はロックに参加しないので旧キーも再照合する。
+async function persist(candidate,options={}){
+  if(loadBlocked||db.busy)return false;
+  if(!['ready','empty'].includes(db.stage)&&!options.device){
+    $('#storageMsg').textContent='先に旧記録の確認を完了してください。';return false;
+  }
+  if(db.stage==='empty'&&!confirm('この入口には保存済みの記録がありません。別の画面や移行済みの控えも確認しましたか？ 新しい保存先を作成します。'))return false;
+  db.busy=true;document.querySelector('main').inert=true;
+  try{
+    const next=checkData(options.merged?candidate:localEdit(S,candidate));
+    const backup=envelope(next,options.extras||db.extras);
+    const obj={...db.outer,v:3,environment,backup,device:{...(options.device||db.device),op:randomId()}};
+    const raw=JSON.stringify(obj),confirmed=readLocal(raw);
+    ensure(sameJson(obj,parseRaw(raw)),'保存時に保持できない項目があります。');
+    return await navigator.locks.request(K3,{ifAvailable:true},lock=>{
+      if(!lock){$('#storageMsg').textContent='別画面で保存中です。入力は残しています。';return false}
+      let before;
+      try{before=snapshot()}catch{guardError();return false}
+      if(!sameJson(before,db.raw)){mismatch(before);return false}
+      try{localStorage.setItem(K3,raw)}catch{$('#storageMsg').textContent=storageError;return false}
+      let after;
+      try{after=snapshot()}catch{
+        blockWrites('保存結果を確認できません。再試行せず救出画面で確認してください。書き出せるのは最後に確認した原文だけです。');return false;
+      }
+      if(after[0]!==raw){mismatch(after);return false}
+      rawRecovery=raw;
+      if(after[1]!==before[1]||after[2]!==before[2]){
+        blockWrites('新形式の書込み後に旧画面の変更を検出しました。再保存せず、新旧両方を確認してください。');return false;
+      }
+      db.raw=after;db.stage='ready';db.device=confirmed.device;db.extras=confirmed.extras;S=confirmed.data;
+      $('#storageMsg').textContent='';return true;
+    });
+  }catch(e){$('#storageMsg').textContent=storageError+' '+e.message;return false}
+  finally{document.querySelector('main').inert=false;db.busy=false}
+}
+S=empty();
+// TEST:MODEL-END
+const rec=(d,s)=>S.items.find(x=>x.id===d+'-'+s);
 const msg=t=>$('#msg').textContent=t;
 
 function scale(id,get,set){const el=$(id);
   el.innerHTML=V.map(v=>`<button type="button" data-v="${v}" class="${get()===v?'on':''}">${sg(v)}</button>`).join('');
   el.onclick=e=>{const b=e.target.closest('button');if(!b)return;set(get()===+b.dataset.v?null:+b.dataset.v);scale(id,get,set)}}
 function chips(){
-  $('#done').innerHTML=DONE.map(d=>`<button type="button" class="chip ${done.has(d)?'on':''}" data-k="${d}">${d}</button>`).join('');
+  customChips();
+  $('#done').textContent=done.size?'旧記録　'+[...done].join('、'):'入浴・食事・外出は下の「この日の生活」で記録できます。';
   $('#meds').innerHTML=S.meds.length?S.meds.map(m=>`<span class="tg"><button type="button" class="chip ${taken.has(m)?'on':''}" data-k="${esc(m)}">${esc(m)}</button><button type="button" class="x" data-x="${esc(m)}" aria-label="候補から削除">×</button></span>`).join(''):'<span class="note">まだ薬が登録されていません</span>';
   $('#lowneed').classList.toggle('on',lowneed);
   $('#wk').innerHTML=[['なし',0],['1回',1],['2回',2],['3回以上',3]].map(([t,v])=>`<button type="button" class="chip ${wn===v?'on':''}" data-w="${v}">${t}</button>`).join('');
   $('#se').innerHTML=SE.map(d=>`<button type="button" class="chip ${se.has(d)?'on':''}" data-k="${d}">${d}</button>`).join('')}
-$('#done').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const k=b.dataset.k;done.has(k)?done.delete(k):done.add(k);chips()};
-$('#meds').onclick=e=>{const x=e.target.closest('.x');if(x){const k=x.dataset.x;if(!persist({...S,meds:S.meds.filter(v=>v!==k)}))return;taken.delete(k);chips();return}const b=e.target.closest('.chip');if(!b)return;const k=b.dataset.k;taken.has(k)?taken.delete(k):taken.add(k);chips()};
+$('#meds').onclick=async e=>{const x=e.target.closest('.x');if(x){const k=x.dataset.x;if(!await persist({...S,meds:S.meds.filter(v=>v!==k)}))return;chips();return}const b=e.target.closest('.chip');if(!b)return;const k=b.dataset.k;taken.has(k)?taken.delete(k):taken.add(k);chips()};
 $('#lowneed').onclick=()=>{lowneed=!lowneed;chips()};
 $('#wk').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const v=+b.dataset.w;wn=wn===v?null:v;chips()};
 $('#se').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const k=b.dataset.k;se.has(k)?se.delete(k):se.add(k);chips()};
-$('#addmed').onclick=()=>{const v=$('#newmed').value.trim();if(!v)return;if(!S.meds.includes(v)&&!persist({...S,meds:[...S.meds,v]}))return;taken.add(v);$('#newmed').value='';chips()};
-function sleepMinutes(b,w){if(!/^\d{2}:\d{2}$/.test(b)||!/^\d{2}:\d{2}$/.test(w))return null;const [bh,bm]=b.split(':').map(Number),[wh,wm]=w.split(':').map(Number);if(bh>23||wh>23||bm>59||wm>59)return null;let m=wh*60+wm-bh*60-bm;if(m<=0)m+=1440;return m}
-function hours(b,w){const m=sleepMinutes(b,w);return m===null?null:Math.round(m/6)/10}
-function sleepInput(b,w,text){const span=sleepMinutes(b,w),raw=String(text).trim(),awake=raw===''?null:Number(raw);if(awake!==null&&(!/^\d+$/.test(raw)||!Number.isInteger(awake)||awake<0||awake>1440))throw Error('途中で起きていた時間は0〜1440の整数（分）で入力してください。');if(awake!==null&&span===null)throw Error('寝た時刻と最後に目が覚めた時刻を入力してください。');if(awake!==null&&awake>span)throw Error('起きていた時間が、寝た時刻から最後に目が覚めた時刻までを超えています。');return{awake,minutes:span===null?null:span-(awake||0)}}
+$('#addmed').onclick=async ()=>{const v=$('#newmed').value.trim();if(!v)return;if(!S.meds.includes(v)&&!await persist({...S,meds:[...S.meds,v]}))return;taken.add(v);formDirty=true;$('#newmed').value='';chips()};
 function updateSleep(){try{const r=sleepInput($('#bed').value,$('#wake').value,$('#awake').value);$('#sleepcalc').textContent=r.minutes===null?'睡眠時間を計算するには時刻を入力してください。':'睡眠時間の目安：'+Math.floor(r.minutes/60)+'時間'+r.minutes%60+'分'+(r.awake===null?'（覚醒時間は未入力・差し引いていません）':'（覚醒'+r.awake+'分を除外）')}catch(e){$('#sleepcalc').textContent=e.message}}
 ['#bed','#wake','#awake'].forEach(id=>$(id).oninput=updateSleep);
 
 
+function hasLife(row){return !!row&&(fields.some(k=>row[k]?.state==='set')||meals.some(k=>row.meals?.[k]?.state==='set'))}
 function cal(){const first=new Date(vy,vm,1),n=new Date(vy,vm+1,0).getDate();
   let h=`<div class="calh"><button type="button" id="pv" aria-label="前の月">‹</button><b>${vy}年${vm+1}月</b><button type="button" id="nx" aria-label="次の月">›</button></div><div class="cal">`+'日月火水木金土'.split('').map(w=>`<i>${w}</i>`).join('');
   for(let i=0;i<first.getDay();i++)h+='<span></span>';
   for(let d=1;d<=n;d++){const k=vy+'-'+p2(vm+1)+'-'+p2(d),has=s=>S.items.some(x=>x.date===k&&x.slot===s);
-    h+=`<button type="button" data-d="${k}" class="${k===sel?'sel':''} ${k===today?'td':''}" ${k>today?'disabled':''}>${d}<em>${has('am')?'<u class="a"></u>':''}${has('pm')?'<u class="p"></u>':''}${has('any')?'<u class="n"></u>':''}</em></button>`}
+    h+=`<button type="button" data-d="${k}" class="${k===sel?'sel':''} ${k===today?'td':''}" ${k>today?'disabled':''}>${d}<em>${has('am')?'<u class="a"></u>':''}${has('pm')?'<u class="p"></u>':''}${has('any')?'<u class="n"></u>':''}${hasLife(S.daily[k])?'<u class="lifeDot"></u>':''}</em></button>`}
   $('#cal').innerHTML=h+'</div>'}
 $('#cal').onclick=e=>{
   if(e.target.closest('#pv')){vm--;if(vm<0){vm=11;vy--}cal();return}
   if(e.target.closest('#nx')){vm++;if(vm>11){vm=0;vy++}cal();return}
-  const b=e.target.closest('[data-d]');if(b){sel=b.dataset.d;msg('');loadForm();cal()}};
+  const b=e.target.closest('[data-d]');if(b){if((formDirty||dayDirty.size)&&!confirm('未保存の入力を破棄して日付を切り替えますか？'))return;sel=b.dataset.d;msg('');loadForm();showDay();cal()}};
 
 function tabs(){$('#tabs').innerHTML=['am','pm','any'].map(m=>`<button type="button" data-m="${m}" class="${m===mode?'on':''}">${MN[m]}${m!=='any'&&rec(sel,m)?' ✓':''}</button>`).join('')}
-$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b){mode=b.dataset.m;msg('');loadForm()}};
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b){if(formDirty&&!confirm('未保存の時点入力を破棄しますか？'))return;mode=b.dataset.m;msg('');loadForm()}};
 
 function loadForm(){
+  formDirty=false;
   const r=mode!=='any'?rec(sel,mode):null;
   mood=r?r.mood:null;energy=r?r.energy:null;lowneed=r?!!r.lowneed:false;wn=r&&r.wn!=null?r.wn:null;se=new Set(r&&r.se?r.se:[]);done=new Set(r?r.done:[]);taken=new Set(r?r.meds:[]);
   $('#note').value=r?r.note:'';
@@ -327,21 +688,21 @@ function loadForm(){
   $('#save').textContent=r?'更新する':'保存する';$('#del').hidden=!r;
   scale('#mood',()=>mood,v=>mood=v);scale('#energy',()=>energy,v=>energy=v);chips();tabs();hist();chg()}
 
-$('#save').onclick=()=>{
+$('#save').onclick=async ()=>{
   if(mood===null&&energy===null){msg('気分かエネルギーのどちらかを選んでください。');return}
   const now=new Date().toISOString(),ex=mode!=='any'?rec(sel,mode):null;
   const it={...extraFields(ex||{},itemFields),id:mode==='any'?'m-'+now+'-'+Math.random().toString(36).slice(2,6):sel+'-'+mode,date:sel,slot:mode,mood,energy,done:[...done],meds:[...taken],se:[...se],note:$('#note').value.trim(),savedAt:ex?ex.savedAt:now,updatedAt:now};
   if(mode==='am'){it.sleepBed=$('#bed').value;it.sleepWake=$('#wake').value;let sr;try{sr=sleepInput(it.sleepBed,it.sleepWake,$('#awake').value)}catch(e){msg(e.message);return}it.sleep=sr.awake===null?hours(it.sleepBed,it.sleepWake):Math.round(sr.minutes/6)/10;if(sr.awake!==null)it.sleepAwakeMinutes=sr.awake;it.lowneed=lowneed;it.wn=wn}
   const items=ex?S.items.map(x=>x===ex?it:x):[...S.items,it];
-  if(!persist({...S,items}))return;
+  if(!await persist({...S,items}))return;
   if(mode==='any'){mood=null;energy=null;lowneed=false;done=new Set();taken=new Set();$('#note').value=''}
   const m=MN[mode]+'を'+(ex?'更新':'保存')+'しました（'+hm(now)+'）';
   loadForm();cal();msg(m)};
-$('#del').onclick=()=>{const r=rec(sel,mode);if(!r)return;if(!persist({...S,items:S.items.filter(x=>x!==r)}))return;loadForm();cal();msg('削除しました')};
+$('#del').onclick=async ()=>{const r=rec(sel,mode);if(!r||!confirm('この枠を削除しますか？ 旧記録の表示も消えます。日単位の入力は残ります。'))return;if(!await persist({...S,items:S.items.filter(x=>x!==r)}))return;loadForm();displayDay();cal();msg('削除しました')};
 
 function hist(){const r=S.items.filter(x=>x.date===sel&&x.slot==='any').sort((a,b)=>a.savedAt.localeCompare(b.savedAt));
   $('#hist').innerHTML=r.length?'<li><small>この日の「気づいた時」の記録</small></li>'+r.map(e=>`<li><div>${hm(e.savedAt)}　気分${e.mood===null?'-':sg(e.mood)} 活力${e.energy===null?'-':sg(e.energy)}<br><small>${[...e.done,...e.meds].map(esc).join('、')}${e.note?' ／ '+esc(e.note):''}</small></div><button type="button" data-id="${esc(e.id)}" aria-label="この記録を削除">×</button></li>`).join(''):''}
-$('#hist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=S.items.findIndex(x=>x.id===b.dataset.id);if(i>=0&&persist({...S,items:S.items.filter((_,j)=>j!==i)})){loadForm();cal()}};
+$('#hist').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const i=S.items.findIndex(x=>x.id===b.dataset.id);if(i>=0&&confirm("この記録を削除しますか？")&&await persist({...S,items:S.items.filter((_,j)=>j!==i)})){hist();displayDay();cal()}};
 
 function chart(){
   const m={};S.items.forEach(e=>{const d=m[e.date]||(m[e.date]={mo:[],en:[],sl:null});if(e.mood!==null)d.mo.push(e.mood);if(e.energy!==null)d.en.push(e.energy);if(e.sleep!=null)d.sl=e.sleep});
@@ -374,7 +735,7 @@ async function copyExport(){
   }
 }
 $('#exp').onclick=()=>{
-  exported=loadBlocked?rawRecovery:JSON.stringify(S);
+  exported=outgoing();
   if(exported===null){$('#iomsg').textContent='元データを読み出せません。ブラウザのデータを消さずに再起動してください。';return}
   $('#io').value=exported;
   $('#copyExport').disabled=false;
@@ -382,13 +743,266 @@ $('#exp').onclick=()=>{
 };
 $('#copyExport').onclick=copyExport;
 $('#io').oninput=()=>{exported=null;$('#copyExport').disabled=true;$('#iomsg').textContent=''};
-$('#imp').onclick=()=>{try{const o=JSON.parse($('#io').value);const[a,u]=merge(o);$('#iomsg').textContent=`取り込みました：追加${a}件、更新${u}件`;loadForm();cal()}catch(e){$('#iomsg').textContent='取り込めませんでした。'+e.message}};
+function describe(x){
+  const value=x.payload??x.value??x;
+  if(x.state==='removed')return '削除';
+  if(x.state==='clear')return '未記録へクリア';
+  return JSON.stringify(value);
+}
+function choose(label,a,b){
+  const result=prompt(label+' の変更を確認してください。\n1 現在を残す　'+describe(a)+'\n2 取り込む　'+describe(b)+'\n1 または 2 を入力。キャンセルで全体を中止します。');
+  ensure(result==='1'||result==='2','変更せず中止しました。');
+  return result==='2';
+}
+function summary(before,next){
+  let add=0,update=0,remove=0;
+  const affected=new Set(),changed=[];
+  for(const k of categories){
+    const l=byId(before,k),r=byId(next,k);
+    for(const id of new Set([...l.keys(),...r.keys()])){
+      const a=l.get(id),b=r.get(id);
+      if(sameJson(a,b))continue;
+      if(!a)add++;else if(!b)remove++;else update++;
+      if((a||b).date)affected.add((a||b).date);
+      changed.push((!a?'追加 ':!b?'削除 ':'更新 ')+(k==='meds'?'候補 ':k==='items'?'記録 ':'変更履歴 ')+id);
+    }
+  }
+  for(const [d,r] of Object.entries(next.daily)){
+    for(const k of [...fields,...meals]){
+      const at=o=>meals.includes(k)?o?.meals?.[k]:o?.[k];
+      const a=at(before.daily[d]),b=at(r);
+      if(sameJson(a,b)||!b)continue;
+      affected.add(d);if(b.state==='clear')remove++;else if(!a)add++;else update++;
+      changed.push(d+' '+dailyLabels[k]+' '+describe(b));
+    }
+  }
+  for(const x of next.customSe){
+    const a=before.customSe.find(y=>y.name===x.name);
+    if(sameJson(x,a))continue;
+    if(x.state==='removed')remove++;else if(!a)add++;else update++;
+    changed.push('候補 '+x.name+(x.state==='removed'?' 除外':' 追加・更新'));
+  }
+  const dates=[...affected].sort(),span=dates.length?'\n'+dates[0]+' 〜 '+dates[dates.length-1]:'';
+  return {counts:'追加'+add+'件、更新'+update+'件、削除・クリア'+remove+'件',
+    details:span+'\n'+changed.slice(0,12).join('\n')+(changed.length>12?'\nほか'+(changed.length-12)+'件':'')};
+}
+let reviewing=false,formDirty=false;
+async function review(text,fromOld=false){
+  if(loadBlocked||db.busy||reviewing)return;
+  const report=$('#iomsg');
+  if(formDirty||dayDirty.size||$('#cmed').value||$('#cmemo').value||$('#newmed').value||$('#newSe').value){
+    report.textContent='編集中の入力を保存または控えてから取り込んでください。';
+    if(fromOld)$('#storageMsg').textContent='未保存の入力を控え、再読み込みしてから旧記録を確認してください。';
+    return;
+  }
+  reviewing=true;document.querySelector('main').inert=true;
+  try{
+    const input=fromOld?{old:db.old}:decode(text);
+    if(input.old){
+      const caution=production?'本人の旧本番データだけを使用してください。':'架空のテストデータだけを使用してください。';
+      ensure(confirm('旧形式には出所の識別がありません。'+caution+'\n旧画面を閉じ、新旧の控えを保管し、出所を確認しましたか？'),'変更せず中止しました。');
+    }
+    let data,extras=db.extras,device;
+    if(input.old){
+      const result=await mergeLegacy(S,input.old,choose,fromOld?db.device.rows:null);
+      data=result.data;
+      if(fromOld){
+        device={...db.device,...db.hashes,rows:result.marks};
+        if(db.other)data=(await mergeLegacy(data,db.other,choose)).data;
+      }
+    }else{
+      extras=combineExtra(db.extras,input.extras,[]);
+      data=mergeV3(S,input.data,choose);
+    }
+    // K3のみ消失した場合、旧データの再移行より先に本人のv3控えを復元できる。
+    const restoreFirst=input.data&&db.stage==='migrate';
+    if(restoreFirst){
+      ensure(confirm('旧記録はそのまま残し、先に新形式の控えを復元しますか？ 続けて旧側の差分を確認します。'),'変更せず中止しました。');
+      device=blankDevice();
+      // K2優先時だけ、残したK1の原文照合値を引き継ぐ。移行元の照合は確認後まで保留。
+      if(db.hashes.k2!==null)device.k1=db.hashes.k1;
+    }
+    const {counts,details}=summary(S,data);
+    const changed=!sameJson(S,data)||!sameJson(extras,db.extras)||!!device;
+    if(changed){
+      ensure(confirm((fromOld?'旧画面から新形式に反映':'取り込み内容')+'\n'+counts+details+
+        '\n履歴・追加項目も含めて反映しますか？ 元の控えは残してください。'),'変更せず中止しました。');
+      if(!await persist(data,{merged:true,device,extras}))throw Error($('#storageMsg').textContent);
+      $('#reviewOld').hidden=!restoreFirst;
+      if(restoreFirst){
+        db.stage='collect';
+        $('#reviewOld').textContent='旧画面の変更を確認';
+        $('#storageMsg').textContent='v3の控えを復元しました。保存を再開する前に旧記録との差分を確認してください。';
+      }
+      loadForm();showDay();cal();
+    }else recheck();
+    ensure(!loadBlocked,$('#storageMsg').textContent);
+    report.textContent='取り込みました。'+counts;
+    if(fromOld)$('#storageMsg').textContent='新形式に反映しました。再読み込みして確認後、新しい控えを別名で保管してください。';
+  }catch(e){
+    report.textContent='取り込めませんでした。'+e.message;
+    if(fromOld)$('#storageMsg').textContent=report.textContent;
+  }finally{reviewing=false;document.querySelector('main').inert=false}
+}
+$('#reviewOld').onclick=()=>review('',true);
+$('#imp').onclick=()=>review($('#io').value);
+$('#fileIn').onchange=async e=>{
+  const file=e.target.files?.[0];e.target.value='';
+  if(!file||db.busy||reviewing||loadBlocked)return;
+  let text;
+  try{
+    ensure(file.size<=16*1024*1024);
+    text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+  }catch{$('#iomsg').textContent='ファイルを読めません。UTF-8のJSON（16MB以内）を選んでください。';return}
+  await review(text);
+};
+function outgoing(){
+  if(loadBlocked||['migrate','collect'].includes(db.stage))return rawRecovery;
+  return db.stage==='ready'?JSON.stringify(envelope(S,db.extras)):null;
+}
+$('#saveJson').onclick=()=>{
+  if(db.stage!=='ready'){$('#iomsg').textContent='保存確定後に利用できます。原文は救出画面から保管できます。';return}
+  try{
+    const text=outgoing();decode(text);
+    const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');
+    a.href=url;a.download='taicho-'+environment+'-'+today+'-'+Date.now()+'.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    $('#iomsg').textContent='保存を開始しました。「ファイル」で保存先と内容を確認してください。';
+  }catch{$('#iomsg').textContent='ファイルを作成できません。文字列の書き出しをお試しください。'}
+};
+const mealText={eaten:'食べた',skipped:'食べなかった'};
+const dayDirty=new Set();
+let draft={};
+const valueOf=x=>x?.state==='set'?x.value:null;
+const mealStatus=values=>{
+  const n=values.filter(Boolean).length,t=values.filter(x=>x==='eaten').length;
+  return !n?'未記録':n===3?'食事 '+t+'回':'記録 '+n+'/3・食べた '+t+'回（残りは不明）';
+};
+function dayStatus(date){
+  const row=S.daily?.[date]||{},food=meals.map(k=>valueOf(row.meals?.[k]));
+  const old=new Set(S.items.filter(x=>x.date===date).flatMap(x=>x.done));
+  const fromOld=(k,flag)=>!row[k]&&old.has(flag);
+  const legacyFood=!meals.some(k=>row.meals?.[k])&&old.has('食事');
+  const bath=valueOf(row.bath)||fromOld('bath','入浴'),out=valueOf(row.outMinutes);
+  const hits=[!!bath,food.includes('eaten')||legacyFood,out>0||fromOld('outMinutes','外出')];
+  const known=[!!bath,legacyFood||food.some(Boolean),out!==null||fromOld('outMinutes','外出')];
+  return {hits,known,out,food,old,legacyFood,weight:valueOf(row.weight10),row};
+}
+function displayDay(){
+  $('#meals').innerHTML=meals.map(k=>'<button class="chip '+(draft[k]?'on':'')+'" data-meal="'+k+'">'+dailyLabels[k]+'・'+(mealText[draft[k]]||'未記録')+'</button>').join('');
+  $('#foodNote').textContent=mealStatus(meals.map(k=>draft[k]));
+  $('#bath').textContent=draft.bath?'入浴あり':'入浴・未記録';
+  $('#bath').classList.toggle('on',!!draft.bath);
+  const old=dayStatus(sel).old,notes=[];
+  if(old.has('入浴')&&!dayDirty.has('bath')&&!S.daily[sel]?.bath)notes.push('入浴あり');
+  if(old.has('食事')&&!meals.some(k=>dayDirty.has(k)||S.daily[sel]?.meals?.[k]))notes.push('食事あり（回数・内訳不明）');
+  if(old.has('外出')&&!dayDirty.has('outMinutes')&&!S.daily[sel]?.outMinutes)notes.push('外出あり（時間不明）');
+  $('#oldDone').textContent=notes.length?'旧記録から表示　'+notes.join('、'):'';
+}
+function showDay(){
+  const r=S.daily[sel]||{};
+  dayDirty.clear();draft={bath:valueOf(r.bath)};
+  for(const k of meals)draft[k]=valueOf(r.meals?.[k]);
+  $('#lifeDate').textContent=sel.slice(5).replace('-','/')+' の生活';
+  const past=Object.keys(S.daily).filter(d=>d<sel&&valueOf(S.daily[d].weight10)!==null).sort().pop();
+  $('#previous').textContent=past?'前回 '+past+'　'+(S.daily[past].weight10.value/10).toFixed(1)+' kg（参照のみ）':'';
+  $('#weight').value=r.weight10?.state==='set'?(r.weight10.value/10).toFixed(1):'';
+  $('#outside').value=valueOf(r.outMinutes)??'';
+  $('#dayMsg').textContent='';displayDay();
+}
+function touch(k){
+  dayDirty.add(k);$('#dayMsg').textContent='未保存';displayDay();
+}
+$('#weight').oninput=()=>touch('weight10');
+$('#outside').oninput=()=>touch('outMinutes');
+$('#noWeight').onclick=()=>{$('#weight').value='';touch('weight10')};
+$('#noOutside').onclick=()=>{$('#outside').value='';touch('outMinutes')};
+$('#minutes').innerHTML=[0,15,30,60,120,180,240,360,480].map(n=>'<button class="chip" data-min="'+n+'">'+(n<60?n+'分':n/60+'時間')+'</button>').join('');
+$('#minutes').onclick=e=>{
+  const b=e.target.closest('[data-min]');if(!b)return;
+  $('#outside').value=b.dataset.min;touch('outMinutes');
+};
+$('#meals').onclick=e=>{
+  const k=e.target.closest('[data-meal]')?.dataset.meal;if(!k)return;
+  draft[k]=!draft[k]?'eaten':draft[k]==='eaten'?'skipped':null;touch(k);
+};
+$('#bath').onclick=()=>{draft.bath=draft.bath?null:true;touch('bath')};
+function parseInput(k,text){
+  const s=text.trim();
+  if(!s)return null;
+  if(k==='weight10'){
+    const msg='体重は0より大きい数を小数第1位までで入力してください。';
+    ensure(/^\d+(?:\.\d)?$/.test(s),msg);
+    const v=Number(s.includes('.')?s.replace('.',''):s+'0');
+    ensure(Number.isSafeInteger(v)&&v>0&&Number((v/10).toFixed(1))*10===v,msg);return v;
+  }
+  ensure(/^\d+$/.test(s)&&Number(s)<=1440,'外出は0〜1440の整数（分）で入力してください。');
+  return Number(s);
+}
+$('#saveDay').onclick=async()=>{
+  const message=$('#dayMsg');
+  try{
+    ensure(dayDirty.size,'変更する項目を入力してください。');
+    const patch={};
+    for(const k of dayDirty)patch[k]=k==='weight10'?parseInput(k,$('#weight').value):
+      k==='outMinutes'?parseInput(k,$('#outside').value):draft[k];
+    const clear=Object.keys(patch).filter(k=>patch[k]===null);
+    if(clear.length&&!confirm(clear.map(k=>dailyLabels[k]).join('、')+'を未記録に戻しますか？ 旧記録の表示も解除します。'))return;
+    if(!await persist(setDaily(S,sel,patch))){message.textContent=$('#storageMsg').textContent;return}
+    showDay();cal();message.textContent='この日の生活を保存しました。';
+  }catch(e){message.textContent=e.message}
+};
+function weekWeight(d){
+  const values=Array.from({length:7},(_,i)=>valueOf(S.daily?.[ad(d,-i)]?.weight10)).filter(x=>x!==null);
+  return {count:values.length,mean:values.length?Math.round(avg(values))/10:null};
+}
+function showMeasures(days){
+  let count=0,total=0,nOut=0;
+  const rows=[];
+  for(const d of days){
+    const {weight,out,legacyFood,food,old,row}=dayStatus(d),w=weekWeight(d);
+    if(weight!==null)count++;
+    if(out!==null){total+=out;nOut++}
+    const details=[];
+    if(legacyFood)details.push('食事あり・内訳不明');
+    else if(food.some(Boolean))details.push(mealStatus(food));
+    if(out!==null)details.push('外出 '+out+'分');
+    else if(old.has('外出')&&!row.outMinutes)details.push('外出あり・時間不明');
+    if(!w.count&&!details.length)continue;
+    rows.push('<tr><th>'+d.slice(5).replace('-','/')+'</th><td>'+(weight===null?'—':(weight/10).toFixed(1))+'</td><td>'+
+      (w.count?w.mean.toFixed(1)+'（'+w.count+'）':'—')+'</td></tr>'+
+      (details.length?'<tr><td colspan="3">'+details.join('　')+'</td></tr>':''));
+  }
+  $('#measures').innerHTML='<p class="note">測定 '+count+'件　外出の目安 '+(nOut?total+'分（'+nOut+'件）':'未記録')+'</p>'+
+    (rows.length?'<details><summary>日別の実測と7日平均（kg）</summary><p class="note">当日を含む7暦日。未測定を除き、括弧内は測定件数です。</p><table><thead><tr><th>日付</th><th>実測</th><th>7日平均</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></details>':'');
+}
+function customChips(){
+  const active=S.customSe.filter(x=>x.state==='active').map(x=>x.name);
+  const names=[...new Set([...active,...[...se].filter(k=>!SE.includes(k))])];
+  $('#custom').innerHTML=names.map(k=>'<span class="tg"><button class="chip '+(se.has(k)?'on':'')+'" data-k="'+esc(k)+'">'+esc(k)+'</button>'+
+    (active.includes(k)?'<button class="x" data-x="'+esc(k)+'" aria-label="候補から外す">×</button>':'<small>過去の選択</small>')+'</span>').join('');
+}
+async function updateCustom(name,remove){
+  try{
+    const next=setCustom(S,name,remove);
+    if(!await persist(next))return;
+    if(!remove)$('#newSe').value='';
+    $('#seMsg').textContent=remove?'候補から外しました。過去の記録は残ります。':'候補に追加しました。';
+    customChips();
+  }catch(e){$('#seMsg').textContent=e.message}
+}
+$('#addSe').onclick=()=>updateCustom($('#newSe').value,false);
+$('#custom').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.x)return updateCustom(b.dataset.x,true);
+  const k=b.dataset.k;se.has(k)?se.delete(k):se.add(k);formDirty=true;customChips();
+};
 
-function chg(){$('#cdate').value=sel;$('#medl').innerHTML=S.meds.map(m=>`<option value="${esc(m)}">`).join('');
+function chg(){if(!$('#cmed').value&&!$('#cmemo').value)$('#cdate').value=sel;$('#medl').innerHTML=S.meds.map(m=>`<option value="${esc(m)}">`).join('');
   $('#clist').innerHTML=[...S.changes].sort((a,b)=>a.date<b.date?1:-1).slice(0,8).map(c=>`<li><div>${c.date.slice(5).replace('-','/')} ${esc(c.med)} ${c.kind}${c.memo?'<br><small>'+esc(c.memo)+'</small>':''}</div><button type="button" data-id="${esc(c.id)}" aria-label="この変更を削除">×</button></li>`).join('')}
-$('#cadd').onclick=()=>{const med=$('#cmed').value.trim(),date=$('#cdate').value;if(!med||!date){msg('薬の名前と日付を入れてください。');return}
-  const change={id:'c-'+Date.now()+Math.random().toString(36).slice(2,6),date,med,kind:$('#ckind').value,memo:$('#cmemo').value.trim()};if(!persist({...S,changes:[...S.changes,change]}))return;$('#cmed').value='';$('#cmemo').value='';chg();msg('薬の変更を記録しました')};
-$('#clist').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(persist({...S,changes:S.changes.filter(c=>c.id!==b.dataset.id)}))chg()};
+$('#cadd').onclick=async ()=>{const med=$('#cmed').value.trim(),date=$('#cdate').value;if(!med||!date){msg('薬の名前と日付を入れてください。');return}
+  const change={id:'c-'+Date.now()+Math.random().toString(36).slice(2,6),date,med,kind:$('#ckind').value,memo:$('#cmemo').value.trim()};if(!await persist({...S,changes:[...S.changes,change]}))return;$('#cmed').value='';$('#cmemo').value='';chg();msg('薬の変更を記録しました')};
+$('#clist').onclick=async e=>{const b=e.target.closest('button');if(!b||!confirm('この変更記録を削除しますか？'))return;if(await persist({...S,changes:S.changes.filter(c=>c.id!==b.dataset.id)}))chg()};
 $('#vt').onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=b.dataset.view;document.querySelectorAll('#vt button').forEach(x=>x.classList.toggle('on',x===b));$('#recv').hidden=v!=='rec';$('#sumv').hidden=v!=='sum';if(v==='sum')renderSum()};
 $('#per').onclick=e=>{const b=e.target.closest('button');if(!b)return;per=+b.dataset.p;document.querySelectorAll('#per button').forEach(x=>x.classList.toggle('on',x===b));renderSum()};
 
@@ -427,6 +1041,7 @@ function summaryAxis(days,span){
 function renderSum(){
   document.querySelectorAll('#ov button').forEach(b=>b.classList.toggle('on',b.dataset.o===ov));
   const days=[];for(let i=per-1;i>=0;i--)days.push(ad(today,-i));
+  showMeasures(days);
   const bs=per>=180?7:1;
   const {groups:G,n,x,cell,left,right,md,dateRow,ticks,labels:ax,weekNote}=summaryAxis(days,bs);
   const m={};S.items.forEach(e=>{const d=m[e.date]||(m[e.date]={mo:[],en:[],sl:null,wn:null,low:false,se:new Set(),dn:new Set(),md:new Set()});if(e.mood!=null)d.mo.push(e.mood);if(e.energy!=null)d.en.push(e.energy);if(e.sleep!=null){d.sl=e.sleep;d.wn=e.wn!=null?e.wn:null;d.low=!!e.lowneed}(e.se||[]).forEach(k=>d.se.add(k));(e.done||[]).forEach(k=>d.dn.add(k));(e.meds||[]).forEach(k=>d.md.add(k))});
@@ -462,7 +1077,9 @@ function renderSum(){
    $('#s2').innerHTML=h+'<p class="note">睡眠時間は入力から計算した目安です。覚醒時間が入力された記録は差し引き済みです。未入力・過去の記録は差し引かず表示します。</p>'}
   // 「できたこと」の帯だけに、日付の中心を通る補助線を引く。
   // 目盛のない記録列も、少数なら同じ位置に線を足し、日付は軸と別に示す。
-  const recorded=G.flatMap((g,i)=>g.some(d=>m[d])?[i]:[]);
+  const life=new Map(days.map(d=>[d,dayStatus(d)]));
+  const hasDay=d=>!!m[d]||life.get(d).known.some(Boolean);
+  const recorded=G.flatMap((g,i)=>g.some(hasDay)?[i]:[]);
   const sparse=recorded.length>0&&recorded.length<=3;
   const doneGuides=count=>{
     const indices=new Set(sparse?[...ticks,...recorded]:ticks);
@@ -484,35 +1101,47 @@ function renderSum(){
     const g=G[i],first=md(g[0]),last=md(g[g.length-1]);
     return '<span>'+(g.length===1?first:first+'〜'+last)+'</span>';
   }).join('')+'</p>':'';
-  const rows=(names,kind,showRec)=>{const rec=days.filter(d=>m[d]).length,H=names.length*24+dateRow,w=cell*.85;let h=`<svg viewBox="0 0 340 ${H}" role="img">`;
+  const rows=(names,kind,showRec)=>{const rec=days.filter(d=>kind==='dn'?hasDay(d):m[d]).length,H=names.length*24+dateRow,w=cell*.85;let h=`<svg viewBox="0 0 340 ${H}" role="img">`;
     if(kind==='dn')h+=doneGuides(names.length);
-    names.forEach((nm,r)=>{const y0=r*24,hits=days.filter(d=>m[d]&&m[d][kind].has(nm)).length;
+    names.forEach((nm,r)=>{const y0=r*24;
+      const hit=d=>kind==='dn'?life.get(d).hits[r]:m[d]&&m[d][kind].has(nm);
+      const hits=days.filter(hit).length;
       h+=`<text x="24" y="${y0+10}" font-size="11" fill="var(--ink)">${esc(nm)}　${hits}日${showRec?'／記録'+rec+'日':''}</text>`;
-      G.forEach((g,i)=>{const rd=g.filter(d=>m[d]),ht=g.filter(d=>m[d]&&m[d][kind].has(nm)).length;if(!rd.length)return;
+      G.forEach((g,i)=>{const rd=g.filter(d=>kind==='dn'?m[d]||life.get(d).known[r]:m[d]),ht=g.filter(hit).length;if(!rd.length)return;
         h+=`<rect x="${x(i)-w/2}" y="${y0+14}" width="${w}" height="8" rx="1" fill="var(--line)"/>`;
         if(ht)h+=`<rect x="${x(i)-w/2}" y="${y0+14}" width="${w}" height="8" rx="1" fill="var(--accent)" opacity="${(.35+.65*ht/rd.length).toFixed(2)}"/>`});
       h+=cl(y0+13,1,y0+24)});
     return h+ax(H)+'</svg>'};
   const block=(names,kind,showRec)=>names.length>5?rows(names.slice(0,5),kind,showRec)+'<details><summary>ほか'+(names.length-5)+'件</summary>'+rows(names.slice(5),kind,showRec)+'</details>':rows(names,kind,showRec);
   const LG='<div class="legend"><span><i class="dot" style="background:var(--accent)"></i>チェックあり</span><span><i class="dot" style="background:var(--line)"></i>記録はあるがチェックなし</span><span>空白：記録なし</span></div>'+(bs>1?'<p class="note">1週間ごとに表示。色の濃さは、その週の記録のある日のうち、チェックがあった日の割合です。'+weekNote+'</p>':'');
-  const nm=kind=>{const c={};days.forEach(d=>m[d]&&m[d][kind].forEach(k=>c[k]=(c[k]||0)+1));return Object.keys(c).sort((a,b)=>c[b]-c[a])};
-  $('#s5').innerHTML=block(DONE,'dn',true)+doneDates+LG;
+  const nm=kind=>{const c=Object.create(null);days.forEach(d=>m[d]&&m[d][kind].forEach(k=>c[k]=(c[k]||0)+1));return Object.keys(c).sort((a,b)=>c[b]-c[a])};
+  $('#s5').innerHTML=block(DONE,'dn',true)+doneDates+LG+'<p class="note">チェックなしには未入力も含みます。以前の食事・外出のチェックから回数や時間は推定しません。</p>';
   {const pn=nm('md');$('#s6').innerHTML=pn.length?block(pn,'md',true)+LG+'<p class="note">チェックのない日は、飲まなかった日か、入力しなかった日のどちらかです。</p>':'<p class="note">この期間に薬のチェックがありません。</p>'}
   {const win=(s,a,b)=>{const r={mo:[],en:[],sl:[],n:0};for(let k=a;k<=b;k++){const d=ad(s,k);if(d>today)break;const e=m[d];if(!e)continue;r.n++;r.mo.push(...e.mo);r.en.push(...e.en);if(e.sl!=null)r.sl.push(e.sl)}return r};
    const row=(l,r)=>`<div class="ba"><span>${l}</span><span>気分 ${f1(avg(r.mo))}</span><span>活力 ${f1(avg(r.en))}</span><span>睡眠 ${r.sl.length?Math.round(avg(r.sl)*10)/10+'h':'-'}</span></div>`;
    const cs=S.changes.filter(c=>days.includes(c.date)).sort((a,b)=>a.date<b.date?-1:1);
    $('#s3').innerHTML=cs.length?cs.map(c=>{const b=win(c.date,-14,-1),a=win(c.date,1,14);return `<div class="chg"><b>${c.date.slice(5).replace('-','/')} ${esc(c.med)} ${c.kind}</b>${c.memo?' <small>'+esc(c.memo)+'</small>':''}${row('前2週',b)}${row('後2週',a)}<small class="note">記録のある日数：前${b.n}日／後${a.n}日</small></div>`}).join('')+'<p class="note">数字を並べているだけで、薬の影響を示すものではありません。</p>':'<p class="note">この期間に記録された薬の変更はありません。</p>'}
-  {const cnt={};days.forEach(d=>m[d]&&m[d].se.forEach(k=>cnt[k]=(cnt[k]||0)+1));const ks=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]),mx=cnt[ks[0]]||1;
+  {const cnt=Object.create(null);days.forEach(d=>m[d]&&m[d].se.forEach(k=>cnt[k]=(cnt[k]||0)+1));const ks=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]),mx=cnt[ks[0]]||1;
    const ns=S.items.filter(e=>days.includes(e.date)&&e.note).sort((a,b)=>a.date<b.date?1:-1).slice(0,30);
    $('#s4').innerHTML=(ks.length?block(ks,'se',false)+LG:'<p class="note">この期間に選択された感じた不調や副作用はありません。</p>')+(ns.length?'<details><summary>ひとことメモ（'+ns.length+'件）</summary>'+ns.map(e=>`<p>${e.date.slice(5).replace('-','/')} ${MN[e.slot]}：${esc(e.note)}</p>`).join('')+'</details>':'')}
 }
 
 const n=new Date();sel=today;vy=n.getFullYear();vm=n.getMonth();mode=n.getHours()<12?'am':'pm';
-cal();loadForm();
-if(loadBlocked){
-  blockWrites($('#storageMsg').textContent);
-  document.querySelectorAll('input,select,textarea').forEach(el=>{if(el.id!=='io')el.disabled=true});
+$('#area').textContent=production?'本番':'テスト・架空専用';
+for(const id of ['mood','energy','se','lowneed','wk','meds']){
+  $('#'+id).addEventListener('click',e=>{if(e.target.closest('button')&&!e.target.closest('.x'))formDirty=true},true);
 }
+for(const id of ['bed','wake','awake','note'])$('#'+id).addEventListener('input',()=>{formDirty=true});
+addEventListener('storage',recheck);
+addEventListener('pageshow',recheck);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)recheck()});
+const ready=boot().then(()=>{
+  cal();loadForm();showDay();
+  document.querySelector('main').inert=false;
+  if(loadBlocked)document.querySelectorAll('button,input,select,textarea').forEach(el=>{
+    if(!['exp','io','copyExport','vt','per'].includes(el.id)&&!el.closest('#vt,#per'))el.disabled=true;
+  });
+});
 </script>
 </body>
 </html>

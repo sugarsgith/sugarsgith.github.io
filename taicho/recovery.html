@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>体調ログ｜読み取り専用の救出</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif}
+body{max-width:32rem;margin:auto;padding:1rem;overflow-wrap:anywhere}
+button,textarea,select{font:inherit;padding:.5rem;box-sizing:border-box;max-width:100%;margin:4px 0}
+textarea{width:100%}h1{font-size:1.25rem}
+</style>
+<h1>体調ログ｜読み取り専用の救出</h1>
+<p id="where"></p>
+<p>書き込みはしません。いつもの入口で各原文を別名で保管してください。原文には個人情報が含まれます。サイトデータを消さず、他の環境には持ち込まないでください。</p>
+<label>保存先 <select id="key"><option value="3">新形式 v3</option><option value="2">旧形式 v2</option><option value="1">旧形式 v1</option></select></label>
+<button id="read">原文を読み出す</button>
+<button id="extract">v3の控えを抽出</button>
+<p id="status" role="status"></p>
+<textarea id="text" readonly rows="8" aria-label="救出した内容"></textarea>
+<button id="copy" disabled>コピー</button>
+<button id="file" disabled>ファイル保存</button>
+<p>原文は改行を保つためファイル保存を推奨します。v3の控えは同じ環境の復元画面で検証してください。破損時は原文を保管し、直近の正常な控えを別の空の保存領域で確認してください。</p>
+<script>
+// 独立して使える読み取り専用版。通常版の起動処理やマージを実行しない。
+const el=id=>document.getElementById(id);
+const prod=location.origin==='https://sugarsgith.github.io';
+const previewBuild=false;
+const env=prod?'production':'test';
+el('where').textContent=(prod?'本番':'テスト・架空専用')+'　'+location.origin;
+let raw=null,name='';
+function display(text,message){
+  raw=text;el('text').value=text??'';el('status').textContent=message;
+  el('copy').disabled=el('file').disabled=text===null;
+}
+function read(extract){
+  const v=el('key').value;
+  let text;
+  try{text=localStorage.getItem('taicho-log-v'+v)}
+  catch{display(null,'読み出せません。元の保存領域を消さないでください。');return}
+  if(text===null){display(null,'この入口には該当データがありません。');return}
+  name='taicho-'+env+'-v'+v+'-'+Date.now();
+  if(!extract){name+='-raw.txt';display(text,'原文 '+text.length+'文字。整形や修復はしていません。');return}
+  try{
+    const o=JSON.parse(text),b=o.backup,d=b.data;
+    if(v!=='3'||(prod&&previewBuild)||o.v!==3||o.environment!==env||b.environment!==env||
+       b.format!=='taicho-backup'||b.formatVersion!==1||d.environment!==env||d.v!==3||
+       !Array.isArray(d.items)||!Array.isArray(d.customSe)||!d.daily||!d.history)throw Error();
+    name+='.json';
+    display(JSON.stringify(b),'抽出した控え（未検証）　時点 '+d.items.length+'件、日単位 '+Object.keys(d.daily).length+'日。原文も保管してください。');
+  }catch{display(null,'v3の控えを抽出できません。原文を読み出して保管してください。')}
+}
+el('key').onchange=()=>display(null,'');
+el('read').onclick=()=>read(false);
+el('extract').onclick=()=>read(true);
+el('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(raw);el('status').textContent='コピーしました。'}
+  catch{el('status').textContent='手動コピーかファイル保存をお試しください。'}
+};
+el('file').onclick=()=>{
+  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([raw],{type:name.endsWith('.json')?'application/json':'text/plain'}));
+  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  el('status').textContent='保存先と内容を「ファイル」で確認してください。';
+};
+</script>
+</html>

@@ -13,7 +13,7 @@ let disconnect=false;
 const server=http.createServer((req,res)=>{
   if(disconnect){req.socket.destroy();return}
   const file=req.url==='/taicho/'?'/taicho/index.html':req.url;
-  if(!/^\/taicho\/(index\.html|sw\.js|manifest\.webmanifest|icons\/[a-z0-9-]+\.png)$/.test(file)){
+  if(!/^\/taicho\/(index\.html|recovery\.html|sw\.js|manifest\.webmanifest|icons\/[a-z0-9-]+\.png)$/.test(file)){
     res.writeHead(404);res.end();return;
   }
   res.setHeader('Content-Type',types[file.split('.').pop()]);
@@ -105,13 +105,14 @@ async function exercise(browser,url,theme){
   });
   const page=await ctx.newPage();
   page.setDefaultTimeout(5000);
-  const click=s=>page.locator(s).click();
+  page.on('dialog',dialog=>dialog.accept(dialog.type()==='prompt'?'1':undefined));
+  const click=async s=>{await page.locator(s).click();await page.waitForFunction(()=>!document.querySelector('main').inert)};
   const shot=async name=>{
     if(!images)return;
     await page.evaluate(()=>document.fonts.ready);
     await page.screenshot({path:path.join(images,'taicho-'+name+'-'+theme+'.png'),fullPage:true});
   };
-  const storage=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('taicho-log-v2')));
+  const storage=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('taicho-log-v3'))?.backup.data??null);
   await page.goto(url);
   await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
   await click('#tabs [data-m="am"]');
@@ -119,7 +120,7 @@ async function exercise(browser,url,theme){
   assert.equal(await storage(),null);
   await click('#mood [data-v="1"]');await click('#energy [data-v="0"]');
   await page.fill('#awake','30');
-  await click('#done [data-k="食事"]');await click('#se [data-k="その他"]');
+  await click('#meals [data-meal="breakfast"]');await click('#saveDay');await click('#se [data-k="その他"]');
   await page.fill('#note','架空のテスト記録');
   await click('#save');
   const morning=(await storage()).items[0];
@@ -142,12 +143,12 @@ async function exercise(browser,url,theme){
   assert.equal((await storage()).items.length,2);
   assert.match(await page.innerText('#storageMsg'),/保存できません/);
   await click('#exp');
-  assert.equal(JSON.parse(await page.inputValue('#io')).items.length,2);
+  assert.equal(JSON.parse(await page.inputValue('#io')).data.items.length,2);
   await page.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem});
   await click('#save');
   assert.equal((await storage()).items.length,3);
   await click('#hist button');
-  await page.fill('#newmed','架空候補');await click('#addmed');
+  await page.fill('#newmed','架空候補');await click('#addmed');await click('#tabs [data-m="am"]');
   await page.fill('#cmed','架空候補');await click('#cadd');
   await click('#exp');await click('#copyExport');
   assert.equal(await page.evaluate(()=>window.fakeCopy),await page.inputValue('#io'));
@@ -237,17 +238,22 @@ async function exercise(browser,url,theme){
   await page.reload({waitUntil:'domcontentloaded'});
   await click('#tabs [data-m="am"]');
   assert.equal(await page.inputValue('#note'),'架空のオフライン入力');
+  const rescuePage=await ctx.newPage();
+  await rescuePage.goto(url+'recovery.html',{waitUntil:'domcontentloaded'});
+  await rescuePage.click('#extract',{timeout:6000});
+  assert.deepEqual(JSON.parse(await rescuePage.inputValue('#text')).data,await storage());
+  await rescuePage.close();
   await offline(false);
   const other=await ctx.newPage();
-  await other.goto(url);
+  await other.goto(url);await other.waitForFunction(()=>!document.querySelector('main').inert);
   await other.click('#tabs [data-m="am"]');
-  await other.fill('#note','架空の別画面入力');await other.click('#save');
+  await other.fill('#note','架空の別画面入力');await other.click('#save');await other.waitForFunction(()=>!document.querySelector('main').inert);
   await page.fill('#note','編集中');await click('#save');
   assert.match(await page.innerText('#storageMsg'),/再読み込み/);
   assert.equal(await page.inputValue('#note'),'編集中');
   assert.equal((await storage()).items[0].note,'架空の別画面入力');
   await other.close();
-  await page.evaluate(()=>localStorage.setItem('taicho-log-v2','{broken\r\n'));
+  await page.evaluate(()=>localStorage.setItem('taicho-log-v3','{broken\r\n'));
   await page.reload();await click('#exp');await click('#copyExport');
   assert.equal(await page.evaluate(()=>window.fakeCopy),'{broken\r\n');
   assert.ok(await page.isDisabled('#imp'));
@@ -255,6 +261,120 @@ async function exercise(browser,url,theme){
   await ctx.close();
   console.log(theme,'390px + 320px axes OK');
 }
+// テストごとに空の保存領域。元画面と復旧画面の両方を実際に操作する。
+async function lifeFlow(browser,url,theme){
+  const ctx=await browser.newContext({viewport:{width:390,height:844},colorScheme:theme,locale:'ja-JP',
+    timezoneId:'Asia/Tokyo',isMobile:true,hasTouch:true,deviceScaleFactor:1,acceptDownloads:true});
+  await ctx.clock.setFixedTime(new Date('2026-12-14T03:00:00Z'));
+  const page=await ctx.newPage(),errors=[];
+  page.setDefaultTimeout(7500);
+  let cancel=false;
+  page.on('dialog',d=>cancel?d.dismiss():d.accept(d.type()==='prompt'?'1':undefined));
+  page.on('pageerror',e=>errors.push(e.message));
+  const idle=()=>page.waitForFunction(()=>!document.querySelector('main').inert);
+  const click=async s=>{await page.click(s);await idle()};
+  const load=async()=>{await page.goto(url);await idle()};
+  const raw=()=>page.evaluate(()=>localStorage.getItem('taicho-log-v3'));
+  const read=async()=>JSON.parse(await raw()).backup.data;
+  const key='taicho-log-v2',date='2026-12-14',time=date+'T01:00:00Z';
+  const item={id:date+'-am',slot:'am',date,mood:0,energy:0,meds:[],done:['入浴','外出','食事'],
+    note:'架空の旧記録',savedAt:time,updatedAt:time,extra:{ok:true}};
+  const old=JSON.stringify({v:2,items:[item],meds:[],changes:[]});
+  await load();
+  await page.evaluate(([k,v])=>localStorage.setItem(k,v),[key,old]);
+  await load();cancel=true;await click('#reviewOld');assert.equal(await raw(),null);
+  cancel=false;await click('#reviewOld');
+  assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),old);
+  assert.match(await page.innerText('#oldDone'),/時間不明/);
+  await click('#tabs [data-m="am"]');
+  await page.fill('#note','未保存の時点入力');
+  await page.fill('#weight','60.12');await click('#saveDay');
+  assert.match(await page.innerText('#dayMsg'),/小数/);
+  await page.fill('#weight','60.1');await click('[data-min="0"]');
+  await click('[data-meal="breakfast"]');await click('[data-meal="breakfast"]');
+  await click('#bath');
+  await page.evaluate(()=>{window.write=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw Error('quota')}});
+  const before=await raw();await click('#saveDay');
+  assert.equal(await raw(),before);assert.equal(await page.inputValue('#weight'),'60.1');
+  await page.evaluate(()=>{Storage.prototype.setItem=window.write});
+  await click('#saveDay');assert.equal(await page.inputValue('#note'),'未保存の時点入力');
+  assert.match(await page.textContent('#foodNote'),/1\/3/);
+  const first=(await read()).daily[date];
+  assert.equal(first.weight10.value,601);assert.equal(first.outMinutes.value,0);
+  assert.equal(first.meals.breakfast.value,'skipped');assert.ok(!first.meals.dinner);
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    const calendar=await page.evaluate(()=>{
+      const grid=document.querySelector('.cal').getBoundingClientRect();
+      const days=[...document.querySelectorAll('.cal button')].map(x=>x.getBoundingClientRect());
+      return {count:days.length,columns:new Set(days.map(b=>Math.round(b.x))).size,
+        left:Math.min(...days.map(b=>b.left)),right:Math.max(...days.map(b=>b.right)),
+        inside:days.every(b=>b.left>=grid.left-.5&&b.right<=grid.right+.5&&b.width>0&&b.height>0)};
+    });
+    assert.ok(calendar.inside&&calendar.count===31&&calendar.columns===7);
+    console.log(theme,width,'calendar',calendar.left,calendar.right);
+    if(images)await page.locator('#cal').screenshot({path:path.join(images,'calendar-'+width+'-'+theme+'.png')});
+    if(images)await page.locator('#life').screenshot({path:path.join(images,'daily-'+width+'-'+theme+'.png')});
+  }
+  await click('#seDetails summary');await page.fill('#newSe',' 架空<特別> ');await click('#addSe');
+  await page.fill('#newSe','架空<特別>');await click('#addSe');
+  assert.match(await page.innerText('#seMsg'),/重複/);await page.fill('#newSe','');
+  await click('#custom .chip');await click('#save');await click('#custom .x');
+  const row=(await read()).items[0];assert.deepEqual(row.se,['架空<特別>']);assert.equal(row.extra.ok,true);
+  assert.deepEqual(row.done,item.done);
+  await click('#exp');const backup=await page.inputValue('#io');
+  const download=page.waitForEvent('download');await click('#saveJson');
+  const file=await download,json=fs.readFileSync(await file.path(),'utf8');
+  if(images)fs.writeFileSync(path.join(images,'fiction-'+theme+'.json'),json);
+  assert.equal(backup,json);assert.equal(JSON.parse(json).environment,'test');
+  await load();assert.equal(await page.inputValue('#weight'),'60.1');
+  await click('#noWeight');await click('#saveDay');await click('#tabs [data-m="am"]');await click('#del');
+  assert.equal((await read()).daily[date].weight10.state,'clear');assert.equal((await read()).items.length,0);
+  await page.fill('#io',json);await click('#imp');assert.equal((await read()).items.length,0);
+  assert.equal((await read()).daily[date].weight10.state,'clear');
+  const latest=await raw();
+  const changed=JSON.stringify({v:2,items:[item,{...item,id:'m-test',slot:'any'}],meds:[]});
+  await page.evaluate(([k,v])=>localStorage.setItem(k,v),[key,changed]);
+  await load();assert.equal(await raw(),latest);await click('#reviewOld');
+  assert.deepEqual((await read()).items.map(x=>x.id),['m-test']);
+  const recovery=await ctx.newPage();
+  await recovery.goto(url+'recovery.html');await recovery.click('#read');
+  const snapshot=await raw();assert.equal(await recovery.inputValue('#text'),snapshot);
+  await recovery.click('#extract');const recovered=await recovery.inputValue('#text');
+  assert.deepEqual(JSON.parse(recovered).data,await read());assert.equal(await raw(),snapshot);
+  await recovery.close();
+  const restore=await browser.newContext({locale:'ja-JP',timezoneId:'Asia/Tokyo'});
+  const p=await restore.newPage();p.setDefaultTimeout(7500);p.on('dialog',d=>d.accept());
+  p.on('pageerror',e=>errors.push(e.message));await p.goto(url);
+  const upload=async text=>{
+    await p.setInputFiles('#fileIn',{name:'fiction.json',mimeType:'application/json',buffer:Buffer.from(text)});
+    await p.waitForFunction(()=>document.querySelector('#iomsg').textContent.length>0);
+  };
+  await upload(JSON.stringify({...JSON.parse(json),environment:'production'}));
+  assert.match(await p.innerText('#iomsg'),/環境/);
+  assert.equal(await p.evaluate(()=>localStorage.getItem('taicho-log-v3')),null);
+  await p.reload();await upload(json);
+  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('taicho-log-v3')).backup.data),JSON.parse(json).data);
+  await p.reload();await upload(json);assert.match(await p.innerText('#iomsg'),/追加0件、更新0件/);
+  await p.click('#vt [data-view="sum"]');await p.click('#measures summary');
+  assert.match(await p.innerText('#measures'),/60\.1/);
+  await restore.close();
+  const rescued=await browser.newContext();
+  const target=await rescued.newPage();
+  target.setDefaultTimeout(7500);target.on('dialog',d=>d.accept());
+  await target.goto(url);
+  await target.setInputFiles('#fileIn',{name:'rescue.json',mimeType:'application/json',buffer:Buffer.from(recovered)});
+  await target.waitForFunction(()=>localStorage.getItem('taicho-log-v3')!==null);
+  assert.deepEqual(await target.evaluate(()=>JSON.parse(localStorage.getItem('taicho-log-v3')).backup.data),JSON.parse(recovered).data);
+  await rescued.close();
+  await page.evaluate(()=>localStorage.setItem('taicho-log-v3','{broken'));
+  await load();await click('#exp');assert.equal(await page.inputValue('#io'),'{broken');
+  assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),changed);
+  assert.deepEqual(errors,[]);await ctx.close();
+  console.log(theme,'migration, daily, custom, file, stale tab, recovery OK');
+}
+
 (async()=>{
   if(images)fs.mkdirSync(images,{recursive:true});
   const browser=process.env.WEBKIT_PATH
@@ -262,6 +382,8 @@ async function exercise(browser,url,theme){
     :await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-    for(const theme of ['light','dark'])await exercise(browser,'http://127.0.0.1:'+server.address().port+'/taicho/',theme);
+    const url='http://127.0.0.1:'+server.address().port+'/taicho/';
+    for(const theme of ['light','dark'])await lifeFlow(browser,url,theme);
+    for(const theme of ['light','dark'])await exercise(browser,url,theme);
   }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
