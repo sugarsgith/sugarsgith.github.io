@@ -67,6 +67,8 @@ details summary{color:var(--accent);padding:6px 0}details p{margin:4px 0;font-si
 #storageMsg:empty{display:none}
 #copyExport{width:100%;margin:6px 0}
 #copyExport:disabled{opacity:.55}
+#s5 .done-dates{display:flex;flex-wrap:wrap;gap:2px 10px;margin:4px 0 8px}
+#s5 .done-dates span{white-space:nowrap;color:var(--accent);font-weight:600}
 </style>
 <!-- PWA:START -->
 <link rel="manifest" href="/taicho/manifest.webmanifest">
@@ -420,13 +422,13 @@ function summaryAxis(days,span){
   }).join('');
   const last=groups[n-1];
   const weekNote=span===1?'':`日付は各週の初日です。最後は${md(last[0])}〜${md(last[last.length-1])}（${last.length}日間）です。`;
-  return {groups,n,x,cell,left,right,md,dateRow,labels,weekNote};
+  return {groups,n,x,cell,left,right,md,dateRow,ticks,labels,weekNote};
 }
 function renderSum(){
   document.querySelectorAll('#ov button').forEach(b=>b.classList.toggle('on',b.dataset.o===ov));
   const days=[];for(let i=per-1;i>=0;i--)days.push(ad(today,-i));
   const bs=per>=180?7:1;
-  const {groups:G,n,x,cell,left,right,md,dateRow,labels:ax,weekNote}=summaryAxis(days,bs);
+  const {groups:G,n,x,cell,left,right,md,dateRow,ticks,labels:ax,weekNote}=summaryAxis(days,bs);
   const m={};S.items.forEach(e=>{const d=m[e.date]||(m[e.date]={mo:[],en:[],sl:null,wn:null,low:false,se:new Set(),dn:new Set(),md:new Set()});if(e.mood!=null)d.mo.push(e.mood);if(e.energy!=null)d.en.push(e.energy);if(e.sleep!=null){d.sl=e.sleep;d.wn=e.wn!=null?e.wn:null;d.low=!!e.lowneed}(e.se||[]).forEach(k=>d.se.add(k));(e.done||[]).forEach(k=>d.dn.add(k));(e.meds||[]).forEach(k=>d.md.add(k))});
   const gv=(g,k)=>{const a=[];g.forEach(d=>{if(m[d])a.push(...m[d][k])});return a.length?avg(a):null};
   const markers=[...new Set(S.changes.filter(c=>days.includes(c.date)).map(c=>x(G.findIndex(g=>g.includes(c.date)))))];
@@ -458,7 +460,32 @@ function renderSum(){
     SL.forEach((o,i)=>{if(o.v===null)return;const t=hy(o.v),q=o.wn?14:8;h+=`<rect x="${x(i)-bw/2}" y="${t}" width="${bw}" height="${base-t}" rx="1.5" fill="var(--accent)" opacity=".6"/>`;if(o.wn)h+=`<circle cx="${x(i)}" cy="${t-5}" r="${n>45?2:3}" fill="var(--energy)"/>`;if(o.low)h+=`<rect x="${x(i)-2.5}" y="${t-q}" width="5" height="5" transform="rotate(45 ${x(i)} ${t-q+2.5})" fill="var(--lowneed)" stroke="var(--panel)" stroke-width=".7"/>`});
     h+=`<line x1="${left}" x2="${right}" y1="${hy(av)}" y2="${hy(av)}" stroke="var(--ink)" stroke-dasharray="4 3" opacity=".5"/><line x1="${left}" x2="${right}" y1="${base}" y2="${base}" stroke="var(--line)"/>`+cl(top,dateRow,H)+ax(H)+'</svg><p class="note sleep-axis-note">横軸：日付（月/日）・縦軸：睡眠時間<br>棒のない日は記録がありません。'+(bs>1?'棒は1週間ごとの平均です。':'')+'</p><div class="legend"><span><i class="dot" style="background:var(--energy)"></i>中途覚醒あり</span><span><i class="diamond" aria-hidden="true"></i>あまり眠らなくても元気</span><span>横の点線：平均</span></div>'+wk}
    $('#s2').innerHTML=h+'<p class="note">睡眠時間は入力から計算した目安です。覚醒時間が入力された記録は差し引き済みです。未入力・過去の記録は差し引かず表示します。</p>'}
+  // 「できたこと」の帯だけに、日付の中心を通る補助線を引く。
+  // 目盛のない記録列も、少数なら同じ位置に線を足し、日付は軸と別に示す。
+  const recorded=G.flatMap((g,i)=>g.some(d=>m[d])?[i]:[]);
+  const sparse=recorded.length>0&&recorded.length<=3;
+  const doneGuides=count=>{
+    const indices=new Set(sparse?[...ticks,...recorded]:ticks);
+    let h='<g class="done-guides" aria-hidden="true" fill="none">';
+    for(let r=0;r<count;r++){
+      const top=r*24+13,bottom=r*24+23;
+      h+=`<path d="M${left} ${top}H${right}M${left} ${bottom}H${right}" stroke="var(--line)" opacity=".75"/>`;
+    }
+    for(const i of indices){
+      const X=x(i),mark=sparse&&recorded.includes(i);
+      // 見出しを横切らず、最後の帯から日付のすぐ上までつなぐ。
+      const segments=Array.from({length:count},(_,r)=>
+        `M${X} ${r*24+12}V${(r+1)*24+(r===count-1?20:0)}`).join('');
+      h+=`<path data-column="${i}" d="${segments}" stroke="var(--${mark?'accent':'muted'})" opacity="${mark?'.72':'.35'}" vector-effect="non-scaling-stroke"/>`;
+    }
+    return h+'</g>';
+  };
+  const doneDates=sparse?'<p class="note done-dates">'+(bs===1?'記録日':'記録のある週')+recorded.map(i=>{
+    const g=G[i],first=md(g[0]),last=md(g[g.length-1]);
+    return '<span>'+(g.length===1?first:first+'〜'+last)+'</span>';
+  }).join('')+'</p>':'';
   const rows=(names,kind,showRec)=>{const rec=days.filter(d=>m[d]).length,H=names.length*24+dateRow,w=cell*.85;let h=`<svg viewBox="0 0 340 ${H}" role="img">`;
+    if(kind==='dn')h+=doneGuides(names.length);
     names.forEach((nm,r)=>{const y0=r*24,hits=days.filter(d=>m[d]&&m[d][kind].has(nm)).length;
       h+=`<text x="24" y="${y0+10}" font-size="11" fill="var(--ink)">${esc(nm)}　${hits}日${showRec?'／記録'+rec+'日':''}</text>`;
       G.forEach((g,i)=>{const rd=g.filter(d=>m[d]),ht=g.filter(d=>m[d]&&m[d][kind].has(nm)).length;if(!rd.length)return;
@@ -469,7 +496,7 @@ function renderSum(){
   const block=(names,kind,showRec)=>names.length>5?rows(names.slice(0,5),kind,showRec)+'<details><summary>ほか'+(names.length-5)+'件</summary>'+rows(names.slice(5),kind,showRec)+'</details>':rows(names,kind,showRec);
   const LG='<div class="legend"><span><i class="dot" style="background:var(--accent)"></i>チェックあり</span><span><i class="dot" style="background:var(--line)"></i>記録はあるがチェックなし</span><span>空白：記録なし</span></div>'+(bs>1?'<p class="note">1週間ごとに表示。色の濃さは、その週の記録のある日のうち、チェックがあった日の割合です。'+weekNote+'</p>':'');
   const nm=kind=>{const c={};days.forEach(d=>m[d]&&m[d][kind].forEach(k=>c[k]=(c[k]||0)+1));return Object.keys(c).sort((a,b)=>c[b]-c[a])};
-  $('#s5').innerHTML=block(DONE,'dn',true)+LG;
+  $('#s5').innerHTML=block(DONE,'dn',true)+doneDates+LG;
   {const pn=nm('md');$('#s6').innerHTML=pn.length?block(pn,'md',true)+LG+'<p class="note">チェックのない日は、飲まなかった日か、入力しなかった日のどちらかです。</p>':'<p class="note">この期間に薬のチェックがありません。</p>'}
   {const win=(s,a,b)=>{const r={mo:[],en:[],sl:[],n:0};for(let k=a;k<=b;k++){const d=ad(s,k);if(d>today)break;const e=m[d];if(!e)continue;r.n++;r.mo.push(...e.mo);r.en.push(...e.en);if(e.sl!=null)r.sl.push(e.sl)}return r};
    const row=(l,r)=>`<div class="ba"><span>${l}</span><span>気分 ${f1(avg(r.mo))}</span><span>活力 ${f1(avg(r.en))}</span><span>睡眠 ${r.sl.length?Math.round(avg(r.sl)*10)/10+'h':'-'}</span></div>`;

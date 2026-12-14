@@ -1,5 +1,5 @@
 // 体調ログ service worker (scope /taicho/): network-first, cache fallback offline.
-const CACHE = 'taicho-v3';
+const CACHE = 'taicho-v4';
 const PRECACHE = ['/taicho/', '/taicho/index.html', '/taicho/manifest.webmanifest',
   '/taicho/icons/apple-touch-icon.png', '/taicho/icons/icon-192.png',
   '/taicho/icons/icon-512.png', '/taicho/icons/icon-512-maskable.png'];

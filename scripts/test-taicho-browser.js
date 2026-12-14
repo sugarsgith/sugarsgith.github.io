@@ -19,6 +19,78 @@ const server=http.createServer((req,res)=>{
   res.setHeader('Content-Type',types[file.split('.').pop()]);
   res.end(fs.readFileSync(path.join(__dirname,'..',file)));
 });
+// 固定日 12/14 のまとめで、疎な日・週と密な日・週を比較する。保存領域には書かない。
+async function checkDone(page,theme){
+  const cases=[
+    [30,[]],[30,[29]],[30,[0]],[30,[8]],[30,[8,9]],[30,[8,29]],
+    [180,[0,1,8,179]],[365,[364]],[30,'all'],[180,'all']
+  ];
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    for(const [period,sample] of cases){
+      const offsets=sample==='all'?Array.from({length:period},(_,i)=>i):sample;
+      const errors=await page.evaluate(async ({period,offsets})=>{
+        const original=S,previous=per;
+        try{
+          per=period;
+          const date=i=>ad(today,i+1-period);
+          const items=offsets.map((i,j)=>({id:date(i)+'-am',date:date(i),slot:'am',mood:0,energy:0,
+            done:j%2?[]:['入浴'],meds:['架空候補'],se:['その他'],note:'',sleep:7}));
+          S={v:2,items,meds:[],changes:[]};renderSum();
+          await document.fonts.ready;
+          const bad=[],root=document.querySelector('#s5'),svg=root.querySelector('svg');
+          const span=period>=180?7:1,n=Math.ceil(period/span),x=i=>24+(i+.5)*296/n;
+          const cols=[...new Set(offsets.map(i=>Math.floor(i/span)))];
+          const sparse=cols.length>0&&cols.length<=3;
+          const ticks=Array.from({length:7},(_,i)=>Math.round(i*(n-1)/6));
+          const guides=[...svg.querySelectorAll('.done-guides [data-column]')];
+          const expected=new Set(sparse?[...ticks,...cols]:ticks);
+          if(guides.length!==expected.size)bad.push('guide count');
+          for(const i of expected){
+            const guide=guides.find(g=>+g.dataset.column===i);
+            if(!guide||getComputedStyle(guide).fill!=='none'){bad.push('guide');continue}
+            const box=guide.getBBox();
+            if(Math.abs(box.x-x(i))>.01||box.width>.01||box.y>14||box.y+box.height<90)bad.push('guide position');
+          }
+          const dates=[...svg.querySelectorAll('text[text-anchor="middle"]')];
+          const md=i=>date(i).slice(5).replace('-','/');
+          if(dates.length!==ticks.length)bad.push('ticks');
+          dates.forEach((label,k)=>{
+            const i=ticks[k];
+            if(Math.abs(+label.getAttribute('x')-x(i))>.01||label.lastChild.nodeValue!==md(i*span))bad.push('tick date');
+          });
+          const gray=[...svg.querySelectorAll('rect[fill="var(--line)"]')];
+          const colored=[...svg.querySelectorAll('rect[fill="var(--accent)"]')];
+          const hits=[...new Set(offsets.filter((_,j)=>j%2===0).map(i=>Math.floor(i/span)))];
+          const matches=(box,i,y)=>Math.abs(box.x+box.width/2-x(i))<.01&&box.y===y;
+          if(gray.length!==cols.length*3||colored.length!==hits.length)bad.push('blank days');
+          for(const i of cols)for(const y of [14,38,62]){
+            if(!gray.some(r=>matches(r.getBBox(),i,y)))bad.push('bar center');
+          }
+          for(const i of hits)if(!colored.some(r=>matches(r.getBBox(),i,14)))bad.push('check center');
+          const notes=[...root.querySelectorAll('.done-dates span')];
+          const ranges=cols.map(i=>{
+            const first=i*span,last=Math.min(period-1,first+span-1);
+            return first===last?md(first):md(first)+'〜'+md(last);
+          });
+          if(notes.map(e=>e.textContent).join()!==(sparse?ranges.join():''))bad.push('record dates');
+          if(notes.some(e=>e.getBoundingClientRect().top<svg.getBoundingClientRect().bottom)||
+             root.scrollWidth>root.clientWidth)bad.push('date overflow');
+          if(!root.textContent.includes('空白：記録なし')||
+             document.querySelector('#s6 .done-guides,#s4 .done-guides,#s6 .done-dates,#s4 .done-dates'))bad.push('scope');
+          return bad;
+        }finally{S=original;per=previous}
+      },{period,offsets});
+      assert.deepEqual(errors,[],[theme,width,period,sample,errors].join(' '));
+      if(images&&width===390&&sample!=='all'&&((period===30&&sample.length===1)||period===180)){
+        await page.locator('#s5').locator('..').screenshot({
+          path:path.join(images,'taicho-done-'+period+'-'+offsets[0]+'-'+theme+'.png')
+        });
+      }
+    }
+  }
+}
+
 async function exercise(browser,url,theme){
   const ctx=await browser.newContext({viewport:{width:390,height:844},colorScheme:theme,locale:'ja-JP',timezoneId:'Asia/Tokyo',isMobile:true,hasTouch:true,deviceScaleFactor:1});
   // 30日表示の先頭を必ず 11/15 にして、左下の目盛と日付の重なりを検査する。
@@ -152,6 +224,7 @@ async function exercise(browser,url,theme){
     if(period===30)await shot('month');
     if(period===180&&theme==='light')await shot('weeks');
   }
+  await checkDone(page,theme);
   // WebKit の setOffline は SW の応答まで遮断するため、ローカルサーバー側で接続を切る。
   const offline=async on=>{
     if(browser.browserType()===webkit)disconnect=on;
