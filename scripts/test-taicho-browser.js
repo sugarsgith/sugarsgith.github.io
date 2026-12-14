@@ -1,14 +1,17 @@
 // 任意のブラウザ試験。Playwright のある環境で node scripts/test-taicho-browser.js [画像出力先]
+// WebKit を使う場合は WEBKIT_PATH にローカルの Playwright WebKit 実行ファイルを指定する。
 // ループバックの一時ポートで体調ログの公開資材のみを配信。テストごとに空のブラウザを使用。
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const http=require('node:http');
 const path=require('node:path');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
 const images=process.argv[2];
 const types={html:'text/html; charset=utf-8',js:'application/javascript',webmanifest:'application/manifest+json',png:'image/png'};
+let disconnect=false;
 const server=http.createServer((req,res)=>{
+  if(disconnect){req.socket.destroy();return}
   const file=req.url==='/taicho/'?'/taicho/index.html':req.url;
   if(!/^\/taicho\/(index\.html|sw\.js|manifest\.webmanifest|icons\/[a-z0-9-]+\.png)$/.test(file)){
     res.writeHead(404);res.end();return;
@@ -17,7 +20,9 @@ const server=http.createServer((req,res)=>{
   res.end(fs.readFileSync(path.join(__dirname,'..',file)));
 });
 async function exercise(browser,url,theme){
-  const ctx=await browser.newContext({viewport:{width:390,height:844},colorScheme:theme,locale:'ja-JP',isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  const ctx=await browser.newContext({viewport:{width:390,height:844},colorScheme:theme,locale:'ja-JP',timezoneId:'Asia/Tokyo',isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  // 30日表示の先頭を必ず 11/15 にして、左下の目盛と日付の重なりを検査する。
+  await ctx.clock.setFixedTime(new Date('2026-12-14T03:00:00Z'));
   const errors=[];
   ctx.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
   await ctx.addInitScript(()=>{
@@ -99,39 +104,67 @@ async function exercise(browser,url,theme){
     await click('#per [data-p="'+period+'"]');
     for(const mode of ['mix','sep']){
       await click('#ov [data-o="'+mode+'"]');
-      const issues=await page.evaluate(()=>{
-        const bad=[];
-        if(document.documentElement.scrollWidth>390)bad.push('page width');
-        const charts=[...document.querySelectorAll('#sumv svg')].filter(e=>e.clientWidth);
-        if(charts.length<5)bad.push('missing graphs');
-        for(const svg of charts){
-          const view=svg.viewBox.baseVal;
-          let prev=-1;
-          for(const label of svg.querySelectorAll('text[text-anchor="middle"]')){
-            const box=label.getBBox();
-            if(box.x<prev||box.x+box.width>view.width||box.y+box.height>view.height+1)bad.push('date labels');
-            prev=box.x+box.width;
+      for(const width of [390,320]){
+        await page.setViewportSize({width,height:844});
+        const issues=await page.evaluate(async ({width,period,mode})=>{
+          await document.fonts.ready;
+          const bad=[];
+          if(document.documentElement.scrollWidth>width)bad.push('page width');
+          const charts=[...document.querySelectorAll('#sumv svg')].filter(e=>e.clientWidth);
+          if(charts.length<5)bad.push('missing graphs');
+          let checked=0;
+          const centers=svg=>[...svg.querySelectorAll('text[text-anchor="middle"]')].map(e=>e.getAttribute('x'));
+          const reference=centers(charts[0]).join(',');
+          for(const svg of charts){
+            if(centers(svg).join(',')!==reference)bad.push('misaligned dates');
+            const date=svg.querySelector('text[text-anchor="middle"]');
+            if(!date){bad.push('missing date');continue}
+            if(date.getAttribute('font-size')!=='10')bad.push('date font');
+            if(period===30&&date.lastChild.nodeValue!=='11/15')bad.push('first date');
+            if(svg.closest('#s1,#s2')){
+              const text=svg.closest('#s1')?'-3':'0';
+              const tick=[...svg.querySelectorAll('text[text-anchor="end"]')].find(e=>e.textContent===text);
+              if(!tick){bad.push('missing scale '+text);continue}
+              const gap=date.getBoundingClientRect().top-tick.getBoundingClientRect().bottom;
+              if(gap<8)bad.push(text+' / '+date.lastChild.nodeValue+' gap '+gap+'px');
+              checked++;
+            }
+            const view=svg.viewBox.baseVal;
+            let prev=-1;
+            for(const label of svg.querySelectorAll('text[text-anchor="middle"]')){
+              const box=label.getBBox();
+              if(box.x<prev||box.x+box.width>view.width||box.y+box.height>view.height+1)bad.push('date labels');
+              prev=box.x+box.width;
+            }
+            for(const rect of svg.querySelectorAll('rect')){
+              const box=rect.getBoundingClientRect(),bounds=svg.getBoundingClientRect();
+              if(box.left<bounds.left-.1||box.right>bounds.right+.1||box.top<bounds.top-.1)bad.push('bars');
+            }
           }
-          for(const rect of svg.querySelectorAll('rect')){
-            const box=rect.getBoundingClientRect(),bounds=svg.getBoundingClientRect();
-            if(box.left<bounds.left-.1||box.right>bounds.right+.1||box.top<bounds.top-.1)bad.push('bars');
-          }
-        }
-        return bad;
-      });
-      assert.deepEqual(issues,[],theme+' '+period+' '+mode+' '+issues.join(','));
+          if(checked!==(mode==='sep'?3:2))bad.push('missing scale checks');
+          return bad;
+        },{width,period,mode});
+        assert.deepEqual(issues,[],theme+' '+width+'px '+period+' '+mode+' '+issues.join(','));
+      }
+      await page.setViewportSize({width:390,height:844});
     }
     if(period===7)await shot('summary');
+    if(period===30)await shot('month');
     if(period===180&&theme==='light')await shot('weeks');
   }
-  await ctx.setOffline(true);
+  // WebKit の setOffline は SW の応答まで遮断するため、ローカルサーバー側で接続を切る。
+  const offline=async on=>{
+    if(browser.browserType()===webkit)disconnect=on;
+    else await ctx.setOffline(on);
+  };
+  await offline(true);
   await page.reload({waitUntil:'domcontentloaded'});
   await click('#tabs [data-m="am"]');
   await page.fill('#note','架空のオフライン入力');await click('#save');
   await page.reload({waitUntil:'domcontentloaded'});
   await click('#tabs [data-m="am"]');
   assert.equal(await page.inputValue('#note'),'架空のオフライン入力');
-  await ctx.setOffline(false);
+  await offline(false);
   const other=await ctx.newPage();
   await other.goto(url);
   await other.click('#tabs [data-m="am"]');
@@ -147,11 +180,13 @@ async function exercise(browser,url,theme){
   assert.ok(await page.isDisabled('#imp'));
   assert.deepEqual(errors,[]);
   await ctx.close();
-  console.log(theme,'390px OK');
+  console.log(theme,'390px + 320px axes OK');
 }
 (async()=>{
   if(images)fs.mkdirSync(images,{recursive:true});
-  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  const browser=process.env.WEBKIT_PATH
+    ?await webkit.launch({executablePath:process.env.WEBKIT_PATH})
+    :await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     for(const theme of ['light','dark'])await exercise(browser,'http://127.0.0.1:'+server.address().port+'/taicho/',theme);
